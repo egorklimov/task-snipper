@@ -1,0 +1,2802 @@
+openapi: 3.1.0
+info:
+  title: TaskSnipper API
+  version: 0.0.1
+  description: |-
+    Issue tracking backend. Browser requests that change data must send the allowed Origin.
+    Non-browser clients without Origin must send X-CSRF-Protection: 1.
+servers:
+  - url: https://api.tasksnipper.example.com/v1
+    description: Placeholder production URL
+security:
+  - SessionCookie: []
+tags:
+  - name: Authentication
+  - name: Organizations
+  - name: Organization Analytics
+  - name: Users
+  - name: Projects
+  - name: Issues
+  - name: Issue Search
+  - name: Issue Assistant
+  - name: Issue Updates
+  - name: Issue Links
+  - name: Issue Comments
+  - name: Ingestion
+paths:
+  /auth/sessions:
+    post:
+      tags:
+        - Authentication
+      operationId: createAuthSession
+      summary: Sign in with email and password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordSignIn'
+      responses:
+        '204':
+          description: The session cookie was issued
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SessionCookie'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+  /auth/sessions/current:
+    delete:
+      tags:
+        - Authentication
+      operationId: deleteCurrentAuthSession
+      summary: Revoke the current session and clear its cookie
+      security: []
+      parameters:
+        - name: tasksnipper_session
+          in: cookie
+          schema:
+            type: string
+      responses:
+        '204':
+          description: The session cookie was cleared
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SessionCookie'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+  /auth/me:
+    get:
+      tags:
+        - Authentication
+      operationId: getCurrentAccount
+      summary: Get the signed-in account and its active workspace memberships
+      responses:
+        '200':
+          description: The account and its memberships
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentAccount'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+  /auth/invitations/accept:
+    post:
+      tags:
+        - Authentication
+      operationId: acceptOrganizationInvitation
+      summary: Accept a single-use invitation and register if needed
+      security:
+        - SessionCookie: []
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvitationAcceptance'
+      responses:
+        '200':
+          description: The invitation was accepted. Registration also issues a session cookie.
+          headers:
+            Set-Cookie:
+              $ref: '#/components/headers/SessionCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Membership'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          description: The invitation is invalid, expired, used, or revoked
+        '409':
+          description: The recipient must sign in or the invited profile changed
+        '422':
+          description: Registration requires a valid name and password
+  /organizations/{organizationId}/invitations:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+    get:
+      tags:
+        - Authentication
+      operationId: listOrganizationInvitations
+      summary: List pending invitations as an organization administrator
+      responses:
+        '200':
+          description: Pending invitations without tokens
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OrganizationInvitation'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+    post:
+      tags:
+        - Authentication
+      operationId: createOrganizationInvitation
+      summary: Create an invitation as an organization administrator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvitationCreate'
+      responses:
+        '201':
+          description: Created invitation. The token is returned only here for delivery to the invitee.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssuedInvitation'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          description: The explicit target does not belong to this organization and email
+        '409':
+          description: An existing profile needs to be selected or cannot be invited
+  /organizations/{organizationId}/invitations/{invitationId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      - name: invitationId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+    delete:
+      tags:
+        - Authentication
+      operationId: revokeOrganizationInvitation
+      summary: Revoke a pending invitation as an organization administrator
+      responses:
+        '204':
+          description: The invitation was revoked
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          description: Pending invitation not found
+  /organizations/{organizationId}/members/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+    delete:
+      tags:
+        - Authentication
+      operationId: revokeOrganizationMembership
+      summary: Revoke workspace access while retaining the member's history
+      responses:
+        '204':
+          description: Access was revoked
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          description: Member not found
+        '409':
+          description: The organization needs another active administrator first
+  /organizations:
+    get:
+      tags:
+        - Organizations
+      operationId: listOrganizations
+      summary: List organizations
+      parameters:
+        - $ref: '#/components/parameters/PageNumber'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: A page of organizations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationPage'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '422':
+          description: Invalid query parameters
+    post:
+      tags:
+        - Organizations
+      operationId: createOrganization
+      summary: Create an organization
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: A client-generated UUID. Retrying with the same key and title returns the original creation response.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganizationCreate'
+      responses:
+        '201':
+          description: Created organization
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
+        '400':
+          description: Malformed request body
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '409':
+          description: Idempotency key has already been used with a different title
+        '422':
+          description: Invalid request body or idempotency key
+  /organizations/{organizationId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+    get:
+      tags:
+        - Organizations
+      operationId: getOrganization
+      summary: Get an organization
+      responses:
+        '200':
+          description: Organization
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Invalid organization ID
+    patch:
+      tags:
+        - Organizations
+      operationId: updateOrganization
+      summary: Update an organization
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganizationUpdate'
+      responses:
+        '200':
+          description: Updated organization
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags:
+        - Organizations
+      operationId: deleteOrganization
+      summary: Delete an organization and its associated data
+      responses:
+        '204':
+          description: Organization deleted
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /organizations/{organizationId}/search/indexing-status:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+    get:
+      tags:
+        - Issue Search
+      operationId: getIssueIndexStatus
+      summary: Get the organization's semantic search indexing progress
+      description: Requires an administrator of the requested organization.
+      responses:
+        '200':
+          description: Coverage of current issue revisions for the configured embedding model.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssueIndexStatus'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: The caller is not an administrator of the requested organization
+        '503':
+          description: No assistant actor is configured for the local deployment
+  /organizations/{organizationId}/assistant/sessions:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+    get:
+      tags:
+        - Issue Assistant
+      operationId: listAssistantSessions
+      summary: List the caller's saved assistant conversations
+      parameters:
+        - $ref: '#/components/parameters/PageNumber'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: A page of saved conversations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistantSessionPage'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: The assistant's actor lacks workspace access
+        '503':
+          description: The assistant is unavailable
+  /organizations/{organizationId}/assistant/sessions/{sessionId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      - $ref: '#/components/parameters/AssistantSessionId'
+    get:
+      tags:
+        - Issue Assistant
+      operationId: getAssistantSession
+      summary: Read a saved assistant conversation
+      responses:
+        '200':
+          description: The saved conversation with its turns and latest draft
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistantSessionDetail'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: The assistant's actor lacks workspace access
+        '404':
+          description: The session was not found for this actor
+        '503':
+          description: The assistant is unavailable
+  /organizations/{organizationId}/assistant/chat:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+    post:
+      tags:
+        - Issue Assistant
+      operationId: submitAssistantTurn
+      summary: Send a message to the workspace assistant
+      description: |
+        Accepts a turn for background processing. Omit sessionId to start a conversation. Only one active turn is accepted per session.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: A client-generated UUID. Retrying the same request returns the same session and turn.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssistantChatRequest'
+      responses:
+        '202':
+          description: Turn accepted. Fetch its state or subscribe to its events URL.
+          headers:
+            Location:
+              required: true
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistantTurnAccepted'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: The caller lacks workspace access
+        '404':
+          description: The session was not found for this caller
+        '409':
+          description: A turn is in progress, the draft is stale, or the idempotency key was reused with different input
+        '422':
+          description: Invalid message or issue draft
+        '503':
+          description: The assistant cannot accept a turn
+  /organizations/{organizationId}/assistant/sessions/{sessionId}/turns/{turnId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      - $ref: '#/components/parameters/AssistantSessionId'
+      - $ref: '#/components/parameters/AssistantTurnId'
+    get:
+      tags:
+        - Issue Assistant
+      operationId: getAssistantTurn
+      summary: Read the current answer and progress of an assistant turn
+      responses:
+        '200':
+          description: Current turn snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistantSessionTurn'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: The caller lacks workspace access
+        '404':
+          description: The session or turn was not found for this caller
+  /organizations/{organizationId}/assistant/sessions/{sessionId}/turns/{turnId}/events:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      - $ref: '#/components/parameters/AssistantSessionId'
+      - $ref: '#/components/parameters/AssistantTurnId'
+    get:
+      tags:
+        - Issue Assistant
+      operationId: subscribeToAssistantTurn
+      summary: Stream assistant progress and reply fragments over SSE
+      parameters:
+        - name: after
+          in: query
+          description: |
+            Replay events after this cursor. Last-Event-ID takes precedence when both cursors are present.
+          schema:
+            $ref: '#/components/schemas/AssistantEventCursor'
+        - name: Last-Event-ID
+          in: header
+          description: The most recent SSE event ID processed by the client.
+          schema:
+            $ref: '#/components/schemas/AssistantEventCursor'
+      responses:
+        '200':
+          description: Assistant turn event stream as specified in AsyncAPI
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          description: The caller lacks workspace access
+        '404':
+          description: The session or turn was not found for this caller
+  /organizations/{organizationId}/analytics/reports:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+    get:
+      tags:
+        - Organization Analytics
+      operationId: listOrganizationAnalyticsReports
+      summary: List analytics reports for an organization
+      description: Returns reports newest first, ordered by creation time and then report ID, both descending.
+      parameters:
+        - $ref: '#/components/parameters/PageNumber'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: A page of reports with their current status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationAnalyticsReportPage'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Invalid organization ID or pagination parameters
+    post:
+      tags:
+        - Organization Analytics
+      operationId: createOrganizationAnalyticsReport
+      summary: Request an analytics report for an organization
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: A client-generated UUID. Retrying with the same key and parameters in the same organization returns the original acceptance response.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrganizationAnalyticsReportCreate'
+      responses:
+        '202':
+          description: Report generation accepted
+          headers:
+            Location:
+              required: true
+              description: URI of the report, where the client can read its status and result.
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationAnalyticsReportAccepted'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          description: Organization or a selected project in that organization was not found
+        '409':
+          description: The key has already been used for different report parameters in this organization
+        '422':
+          description: Invalid organization ID, report parameters, date range, or idempotency key
+  /organizations/{organizationId}/analytics/reports/{reportId}:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+      - $ref: '#/components/parameters/OrganizationAnalyticsReportId'
+    get:
+      tags:
+        - Organization Analytics
+      operationId: getOrganizationAnalyticsReport
+      summary: Get the status and result of an analytics report
+      responses:
+        '200':
+          description: Report with its current status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationAnalyticsReport'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          description: Report not found in this organization
+        '422':
+          description: Invalid organization ID or report ID
+  /users:
+    post:
+      tags:
+        - Users
+      operationId: createUser
+      summary: Create a user or service account
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: A client-generated UUID. Retrying with the same key and payload returns the original user.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreate'
+      responses:
+        '201':
+          description: Created user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '409':
+          description: Idempotency key has already been used with a different payload
+  /users:by-email:
+    get:
+      tags:
+        - Users
+      operationId: findUserByEmail
+      summary: Find a user by email
+      parameters:
+        - name: organizationId
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+        - name: email
+          in: query
+          required: true
+          schema:
+            type: string
+            format: email
+      responses:
+        '200':
+          description: Matching user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /projects:
+    get:
+      tags:
+        - Projects
+      operationId: listProjects
+      summary: List projects in an organization
+      parameters:
+        - $ref: '#/components/parameters/OrganizationQuery'
+        - $ref: '#/components/parameters/PageNumber'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: A page of projects
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectPage'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '422':
+          description: Invalid query parameters
+    post:
+      tags:
+        - Projects
+      operationId: createProject
+      summary: Create a project
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: A client-generated UUID. Retrying with the same key and payload returns the original project.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectCreate'
+      responses:
+        '201':
+          description: Created project
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '400':
+          $ref: '#/components/responses/MalformedRequest'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          description: Organization not found
+        '409':
+          description: Idempotency key has already been used with a different payload
+        '422':
+          description: Invalid request body or idempotency key
+  /projects/{projectId}:
+    parameters:
+      - name: projectId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+    get:
+      tags:
+        - Projects
+      operationId: getProject
+      summary: Get a project
+      responses:
+        '200':
+          description: Project
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Invalid project ID
+    put:
+      tags:
+        - Projects
+      operationId: replaceProject
+      summary: Replace a project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectReplace'
+      responses:
+        '200':
+          description: Updated project
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '400':
+          $ref: '#/components/responses/MalformedRequest'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Invalid project ID or request body
+    patch:
+      tags:
+        - Projects
+      operationId: updateProject
+      summary: Update a project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectUpdate'
+      responses:
+        '200':
+          description: Updated project
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '400':
+          $ref: '#/components/responses/MalformedRequest'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Invalid project ID or request body
+    delete:
+      tags:
+        - Projects
+      operationId: deleteProject
+      summary: Delete a project
+      responses:
+        '204':
+          description: Project deleted
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Invalid project ID
+  /issues:
+    get:
+      tags:
+        - Issues
+      operationId: listIssues
+      summary: Find issues by title
+      parameters:
+        - $ref: '#/components/parameters/ProjectQuery'
+        - name: title
+          in: query
+          description: Case-insensitive substring to find in the title.
+          required: false
+          schema:
+            type: string
+            pattern: ^[^\u0000]*$
+        - $ref: '#/components/parameters/PageNumber'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: A page of matching issues
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssuePage'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Invalid query parameters
+    post:
+      tags:
+        - Issues
+      operationId: createIssue
+      summary: Create an issue
+      description: A single creator cannot submit duplicate titles and descriptions within the same project.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueCreate'
+      responses:
+        '201':
+          description: Created issue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Issue'
+        '400':
+          $ref: '#/components/responses/MalformedRequest'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          description: Project not found
+        '422':
+          description: Invalid request body or duplicate issue
+  /issues/{issueId}:
+    parameters:
+      - name: issueId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+    get:
+      tags:
+        - Issues
+      operationId: getIssue
+      summary: Get an issue
+      responses:
+        '200':
+          description: Issue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Issue'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Invalid issue ID
+    patch:
+      tags:
+        - Issues
+      operationId: updateIssue
+      summary: Update an issue
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueUpdate'
+      responses:
+        '200':
+          description: Updated issue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Issue'
+        '400':
+          $ref: '#/components/responses/MalformedRequest'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Invalid issue ID or request body
+    delete:
+      tags:
+        - Issues
+      operationId: deleteIssue
+      summary: Delete an issue
+      responses:
+        '204':
+          description: Issue deleted
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Invalid issue ID
+  /issues/{issueId}/status:
+    parameters:
+      - name: issueId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+    patch:
+      tags:
+        - Issues
+      operationId: changeIssueStatus
+      summary: Change an issue's status
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - status
+              properties:
+                status:
+                  type: string
+                  pattern: ^[^\u0000]*$
+      responses:
+        '200':
+          description: Updated issue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Issue'
+        '400':
+          $ref: '#/components/responses/MalformedRequest'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Invalid issue ID or request body
+  /issues/{issueId}/links:
+    parameters:
+      - name: issueId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+    post:
+      tags:
+        - Issue Links
+      operationId: linkIssues
+      summary: Link this issue to another issue
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - targetIssueId
+                - linkType
+                - comment
+              properties:
+                targetIssueId:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                  maximum: 9007199254740991
+                linkType:
+                  type: string
+                  pattern: ^[^\u0000]*$
+                  description: Name of a link type configured for the project. New projects include relates_to.
+                comment:
+                  type: string
+                  pattern: ^[^\u0000]*$
+      responses:
+        '201':
+          description: Issue link created
+        '400':
+          $ref: '#/components/responses/MalformedRequest'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          description: Source or target issue not found
+        '422':
+          description: Invalid issue ID, relationship, or link type
+  /issues/{issueId}/comments:
+    parameters:
+      - name: issueId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+    get:
+      tags:
+        - Issue Comments
+      operationId: listIssueComments
+      summary: List comments on an issue
+      responses:
+        '200':
+          description: Comments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Comment'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          description: Issue not found
+        '422':
+          description: Invalid issue ID
+    post:
+      tags:
+        - Issue Comments
+      operationId: addIssueComment
+      summary: Add a comment to an issue
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentCreate'
+      responses:
+        '201':
+          description: Created comment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Comment'
+        '400':
+          $ref: '#/components/responses/MalformedRequest'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          description: Issue not found
+        '422':
+          description: Invalid issue ID or request body
+  /issues/{issueId}/comments/{commentId}:
+    parameters:
+      - name: issueId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+      - name: commentId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+    get:
+      tags:
+        - Issue Comments
+      operationId: getIssueComment
+      summary: Get a comment
+      responses:
+        '200':
+          description: Comment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Comment'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Invalid issue ID or comment ID
+    patch:
+      tags:
+        - Issue Comments
+      operationId: updateIssueComment
+      summary: Update a comment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentUpdate'
+      responses:
+        '200':
+          description: Updated comment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Comment'
+        '400':
+          $ref: '#/components/responses/MalformedRequest'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Invalid issue ID, comment ID, or request body
+    delete:
+      tags:
+        - Issue Comments
+      operationId: deleteIssueComment
+      summary: Delete a comment
+      responses:
+        '204':
+          description: Comment deleted
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Invalid issue ID or comment ID
+  /ingestion/sources/{provider}/organizations:
+    parameters:
+      - name: provider
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/IngestionProvider'
+    get:
+      tags:
+        - Ingestion
+      operationId: listIngestionSourceOrganizations
+      summary: List organizations available in a tracker
+      parameters:
+        - $ref: '#/components/parameters/PageSize'
+        - name: pageToken
+          in: query
+          description: The token returned by the previous page for the same provider.
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        '200':
+          description: A page of source organizations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngestionSourceOrganizationPage'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '422':
+          description: Invalid provider or pagination parameters
+        '503':
+          description: Source tracker temporarily unavailable
+  /ingestion/sources/{provider}/organizations/{sourceOrganizationId}/projects:
+    parameters:
+      - name: provider
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/IngestionProvider'
+      - name: sourceOrganizationId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+    get:
+      tags:
+        - Ingestion
+      operationId: listIngestionSourceProjects
+      summary: List projects available in a tracker organization
+      parameters:
+        - $ref: '#/components/parameters/PageSize'
+        - name: pageToken
+          in: query
+          description: The token returned by the previous page for the same source organization.
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        '200':
+          description: A page of source projects
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngestionSourceProjectPage'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          description: Source organization not found
+        '422':
+          description: Invalid provider, source organization ID, or pagination parameters
+        '503':
+          description: Source tracker temporarily unavailable
+  /ingestion/imports:
+    post:
+      tags:
+        - Ingestion
+      operationId: startIngestionImport
+      summary: Start an organization import
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: A client-generated UUID. Reuse it to retry the same import request.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IngestionImportCreate'
+      responses:
+        '202':
+          description: The import was accepted for background processing.
+          headers:
+            Location:
+              required: true
+              description: URI of the import status resource.
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngestionImportAccepted'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          description: The existing destination organization was not found
+        '409':
+          description: The idempotency key was already used with different parameters
+        '422':
+          description: Invalid source, destination, or project mappings
+  /ingestion/imports/{importId}:
+    parameters:
+      - $ref: '#/components/parameters/IngestionImportId'
+    get:
+      tags:
+        - Ingestion
+      operationId: getIngestionImport
+      summary: Get the status and destination of an import
+      responses:
+        '200':
+          description: Current import status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngestionImport'
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Invalid import ID
+  /organizations/{organizationId}/issues/events:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+    get:
+      tags:
+        - Issue Updates
+      operationId: subscribeToIssueEvents
+      summary: Stream visible issue updates
+      responses:
+        '200':
+          description: The authorized event stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /organizations/{organizationId}/analytics/events:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationId'
+    get:
+      tags:
+        - Organization Analytics
+      operationId: subscribeToAnalyticsEvents
+      summary: Stream organization analytics updates for an administrator
+      responses:
+        '200':
+          description: The authorized event stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /ingestion/imports/{importId}/events:
+    parameters:
+      - $ref: '#/components/parameters/IngestionImportId'
+    get:
+      tags:
+        - Ingestion
+      operationId: subscribeToImportEvents
+      summary: Stream the progress of a visible import
+      responses:
+        '200':
+          description: The authorized event stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/AuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/AccessDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: tasksnipper_session
+  headers:
+    SessionCookie:
+      description: Server-side session cookie issued or cleared by the API
+      schema:
+        type: string
+  responses:
+    MalformedRequest:
+      description: The request body or a request header could not be parsed
+    NotFound:
+      description: Resource not found
+    AuthenticationRequired:
+      description: Sign-in is required or the session has expired
+    AccessDenied:
+      description: The account lacks access or the request did not pass the origin check
+  parameters:
+    AssistantSessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    AssistantTurnId:
+      name: turnId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PageNumber:
+      name: page
+      in: query
+      description: Page number, starting at one.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 2147483647
+        default: 1
+    PageSize:
+      name: pageSize
+      in: query
+      description: Maximum number of items per page.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    OrganizationId:
+      name: organizationId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+        maximum: 9007199254740991
+    OrganizationAnalyticsReportId:
+      name: reportId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+        maximum: 9007199254740991
+    IngestionImportId:
+      name: importId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+        maximum: 9007199254740991
+    OrganizationQuery:
+      name: organizationId
+      in: query
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+        maximum: 9007199254740991
+    ProjectQuery:
+      name: projectId
+      in: query
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+        maximum: 9007199254740991
+  schemas:
+    PasswordSignIn:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+          minLength: 1
+          maxLength: 256
+    InvitationAcceptance:
+      type: object
+      required:
+        - token
+      properties:
+        token:
+          type: string
+          minLength: 43
+          maxLength: 43
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        password:
+          type: string
+          format: password
+          minLength: 12
+          maxLength: 256
+    InvitationCreate:
+      type: object
+      required:
+        - email
+      properties:
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum:
+            - member
+            - admin
+          default: member
+        targetUserId:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+    OrganizationInvitation:
+      type: object
+      required:
+        - id
+        - email
+        - role
+        - expiresAt
+      properties:
+        id:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        targetUserId:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+          maximum: 9007199254740991
+    IssuedInvitation:
+      type: object
+      required:
+        - invitation
+        - token
+      properties:
+        invitation:
+          $ref: '#/components/schemas/OrganizationInvitation'
+        token:
+          type: string
+    Membership:
+      type: object
+      required:
+        - userId
+        - organizationId
+        - roles
+      properties:
+        userId:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        organizationId:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        roles:
+          type: array
+          items:
+            type: string
+    CurrentAccount:
+      type: object
+      required:
+        - accountId
+        - memberships
+      properties:
+        accountId:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        memberships:
+          type: array
+          items:
+            $ref: '#/components/schemas/Membership'
+    IssueIndexState:
+      type: string
+      enum:
+        - disabled
+        - empty
+        - indexing
+        - needs_attention
+        - ready
+      description: Disabled when semantic indexing is off. Empty when the enabled organization has no issues. Indexing while any issue is pending. Needs attention when failures remain and no issues are pending. Ready when the enabled organization has issues and all of them are indexed.
+    IssueIndexStatus:
+      type: object
+      required:
+        - model
+        - state
+        - totalIssues
+        - indexedIssues
+        - pendingIssues
+        - failedIssues
+      properties:
+        model:
+          type: string
+          description: Embedding model used by semantic search.
+        state:
+          $ref: '#/components/schemas/IssueIndexState'
+        totalIssues:
+          type: integer
+          minimum: 0
+          description: All current issues in the requested organization.
+        indexedIssues:
+          type: integer
+          minimum: 0
+          description: Issues with an embedding for their current text revision and the active model.
+        pendingIssues:
+          type: integer
+          minimum: 0
+          description: Issues awaiting indexing, including queued jobs, jobs being retried, and issues awaiting reconciliation.
+        failedIssues:
+          type: integer
+          minimum: 0
+          description: Issues whose job exhausted its retries for the current text revision and model.
+    AssistantChatRequest:
+      type: object
+      required:
+        - message
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+          description: Omit to open a new conversation.
+        projectId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+          description: Preferred project for a new conversation.
+        selectedProjectId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+          description: Project selected in an assistant response for this turn.
+        message:
+          type: string
+          minLength: 1
+          maxLength: 6000
+        confirmedIssue:
+          description: Exact issue fields approved by the user for the draft in this session.
+          $ref: '#/components/schemas/AssistantIssueDraft'
+    AssistantIssueDraft:
+      type: object
+      required:
+        - draftId
+        - projectId
+        - title
+        - description
+      properties:
+        draftId:
+          type: string
+          format: uuid
+        projectId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        title:
+          type: string
+          minLength: 1
+          maxLength: 300
+        description:
+          type: string
+          maxLength: 6000
+    AssistantIssueReference:
+      type: object
+      required:
+        - id
+        - projectId
+        - shortId
+        - title
+        - url
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        projectId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        shortId:
+          type: string
+        title:
+          type: string
+        url:
+          type: string
+          format: uri-reference
+    AssistantProjectOption:
+      type: object
+      required:
+        - projectId
+        - title
+      properties:
+        projectId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        title:
+          type: string
+    AssistantProjectChoices:
+      type: object
+      required:
+        - type
+        - options
+      properties:
+        type:
+          type: string
+          const: project_choices
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssistantProjectOption'
+    AssistantProjectProgress:
+      type: object
+      required:
+        - type
+        - projectId
+        - title
+        - totalIssues
+        - countsByStatus
+      properties:
+        type:
+          type: string
+          const: project_progress
+        projectId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        title:
+          type: string
+        totalIssues:
+          type: integer
+          minimum: 0
+        countsByStatus:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 0
+    AssistantTurnBlock:
+      oneOf:
+        - $ref: '#/components/schemas/AssistantProjectChoices'
+        - $ref: '#/components/schemas/AssistantProjectProgress'
+      discriminator:
+        propertyName: type
+        mapping:
+          project_choices: '#/components/schemas/AssistantProjectChoices'
+          project_progress: '#/components/schemas/AssistantProjectProgress'
+    AssistantTurnAccepted:
+      type: object
+      required:
+        - sessionId
+        - turnId
+        - eventsUrl
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        turnId:
+          type: string
+          format: uuid
+        eventsUrl:
+          type: string
+          format: uri-reference
+    AssistantEventCursor:
+      type: string
+      pattern: ^[0-9]+$
+      description: Monotonically increasing sequence within one turn. Zero represents no events read.
+    AssistantTurnStatus:
+      type: string
+      enum:
+        - queued
+        - running
+        - succeeded
+        - failed
+    AssistantTurnStage:
+      type: string
+      enum:
+        - reading_issue
+        - finding_issues
+        - summarizing_project
+        - preparing_draft
+        - saving_issue
+        - replying
+    AssistantSession:
+      type: object
+      required:
+        - sessionId
+        - title
+        - createdAt
+        - updatedAt
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        projectId:
+          type:
+            - integer
+            - 'null'
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    AssistantSessionPage:
+      type: object
+      required:
+        - items
+        - page
+        - pageSize
+        - hasNext
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssistantSession'
+        page:
+          type: integer
+          minimum: 1
+        pageSize:
+          type: integer
+          minimum: 1
+          maximum: 100
+        hasNext:
+          type: boolean
+    AssistantSessionTurn:
+      type: object
+      required:
+        - sessionId
+        - turnId
+        - message
+        - status
+        - reply
+        - issues
+        - blocks
+        - lastEventId
+        - createdAt
+        - updatedAt
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        turnId:
+          type: string
+          format: uuid
+        message:
+          type: string
+        status:
+          $ref: '#/components/schemas/AssistantTurnStatus'
+        stage:
+          oneOf:
+            - $ref: '#/components/schemas/AssistantTurnStage'
+            - type: 'null'
+        reply:
+          type: string
+          description: The accumulated response. Empty until text is available.
+        issues:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssistantIssueReference'
+        blocks:
+          type: array
+          description: Known UI components built from authorized tool results.
+          items:
+            $ref: '#/components/schemas/AssistantTurnBlock'
+        pendingIssue:
+          oneOf:
+            - $ref: '#/components/schemas/AssistantIssueDraft'
+            - type: 'null'
+        failureReason:
+          type:
+            - string
+            - 'null'
+          description: User-facing error when status is failed.
+        lastEventId:
+          $ref: '#/components/schemas/AssistantEventCursor'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    AssistantSessionDetail:
+      type: object
+      required:
+        - session
+        - turns
+      properties:
+        session:
+          $ref: '#/components/schemas/AssistantSession'
+        turns:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssistantSessionTurn'
+    IngestionProvider:
+      type: string
+      enum:
+        - jira
+        - youtrack
+    IngestionSourceOrganization:
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          type: string
+          minLength: 1
+        name:
+          type: string
+    IngestionSourceOrganizationPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/IngestionSourceOrganization'
+        nextPageToken:
+          type: string
+          description: Present when another page is available.
+    IngestionSourceProject:
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 200
+        name:
+          type: string
+    IngestionSourceProjectPage:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/IngestionSourceProject'
+        nextPageToken:
+          type: string
+          description: Present when another page is available.
+    IngestionProjectMapping:
+      type: object
+      additionalProperties: false
+      required:
+        - sourceProjectId
+        - targetProjectId
+      properties:
+        sourceProjectId:
+          type: string
+          minLength: 1
+          maxLength: 200
+        targetProjectId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+    IngestionImportSource:
+      type: object
+      required:
+        - provider
+        - organizationId
+      properties:
+        provider:
+          $ref: '#/components/schemas/IngestionProvider'
+        organizationId:
+          type: string
+          minLength: 1
+          maxLength: 200
+    IngestionNewOrganization:
+      type: object
+      additionalProperties: false
+      required:
+        - type
+      properties:
+        type:
+          type: string
+          const: create
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Omit to use the source organization's name.
+    IngestionExistingOrganization:
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - organizationId
+      properties:
+        type:
+          type: string
+          const: existing
+        organizationId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        projectMappings:
+          type:
+            - array
+            - 'null'
+          description: |
+            Optional pairs of source and TaskSnipper projects. Each source and target can appear once per request. Projects outside this list reuse an existing source mapping or are created in the destination.
+          items:
+            $ref: '#/components/schemas/IngestionProjectMapping'
+    IngestionDestination:
+      oneOf:
+        - $ref: '#/components/schemas/IngestionNewOrganization'
+        - $ref: '#/components/schemas/IngestionExistingOrganization'
+      discriminator:
+        propertyName: type
+        mapping:
+          create: '#/components/schemas/IngestionNewOrganization'
+          existing: '#/components/schemas/IngestionExistingOrganization'
+    IngestionImportCreate:
+      type: object
+      required:
+        - source
+        - destination
+      properties:
+        source:
+          $ref: '#/components/schemas/IngestionImportSource'
+        sourceOrganizationName:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Display name shown before the tracker confirms the source organization.
+        destination:
+          $ref: '#/components/schemas/IngestionDestination'
+    IngestionImportAccepted:
+      type: object
+      required:
+        - importId
+      properties:
+        importId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+    IngestionImportStatus:
+      type: string
+      enum:
+        - queued
+        - running
+        - succeeded
+        - failed
+    IngestionImportPhase:
+      type: string
+      enum:
+        - queued
+        - organization
+        - users
+        - projects
+        - issues
+        - finished
+    IngestionImportCounts:
+      type: object
+      description: Counts of source records processed, including records matched to existing data.
+      required:
+        - users
+        - projects
+        - issues
+        - issueProjectsCompleted
+      properties:
+        users:
+          type: integer
+          minimum: 0
+        projects:
+          type: integer
+          minimum: 0
+        issues:
+          type: integer
+          minimum: 0
+        issueProjectsCompleted:
+          type: integer
+          minimum: 0
+          description: Number of projects whose issue pages have been fully processed.
+    IngestionImport:
+      type: object
+      required:
+        - importId
+        - source
+        - destination
+        - status
+        - phase
+        - counts
+        - createdAt
+        - updatedAt
+      properties:
+        importId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        source:
+          $ref: '#/components/schemas/IngestionImportSource'
+        sourceOrganizationName:
+          type: string
+          description: Source organization name when known.
+        destination:
+          $ref: '#/components/schemas/IngestionDestination'
+        status:
+          $ref: '#/components/schemas/IngestionImportStatus'
+        phase:
+          $ref: '#/components/schemas/IngestionImportPhase'
+        counts:
+          $ref: '#/components/schemas/IngestionImportCounts'
+        organizationId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+          description: Destination organization ID once resolved.
+        destinationOrganizationName:
+          type: string
+          description: Display name of the resolved TaskSnipper organization.
+        failureReason:
+          type: string
+          description: User-facing reason present when the import fails.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    OrganizationPage:
+      type: object
+      required:
+        - items
+        - page
+        - pageSize
+        - hasNext
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Organization'
+        page:
+          type: integer
+          minimum: 1
+        pageSize:
+          type: integer
+          minimum: 1
+          maximum: 100
+        hasNext:
+          type: boolean
+          description: Whether another page exists.
+    OrganizationAnalyticsReportType:
+      type: string
+      enum:
+        - project_summary
+        - employee_activity
+    OrganizationAnalyticsReportCreate:
+      type: object
+      required:
+        - createdFrom
+        - createdBefore
+      description: Report period. createdFrom must precede createdBefore.
+      properties:
+        reportType:
+          $ref: '#/components/schemas/OrganizationAnalyticsReportType'
+          default: project_summary
+        createdFrom:
+          type: string
+          format: date-time
+          description: Inclusive start of the period.
+        createdBefore:
+          type: string
+          format: date-time
+          description: Exclusive end of the period.
+        projectIds:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          description: Projects for project_summary. Omit to cover all projects. employee_activity covers the organization.
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+            maximum: 9007199254740991
+    OrganizationAnalyticsReportAccepted:
+      type: object
+      required:
+        - reportId
+      properties:
+        reportId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+    OrganizationAnalyticsReportSummary:
+      type: object
+      required:
+        - reportId
+        - reportType
+        - status
+        - createdAt
+        - filters
+      properties:
+        reportId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        reportType:
+          $ref: '#/components/schemas/OrganizationAnalyticsReportType'
+        status:
+          type: string
+          enum:
+            - queued
+            - running
+            - succeeded
+            - failed
+        createdAt:
+          type: string
+          format: date-time
+        filters:
+          $ref: '#/components/schemas/OrganizationAnalyticsReportCreate'
+    OrganizationAnalyticsReport:
+      allOf:
+        - $ref: '#/components/schemas/OrganizationAnalyticsReportSummary'
+        - type: object
+          properties:
+            result:
+              $ref: '#/components/schemas/OrganizationAnalyticsReportResult'
+              description: Present when status is succeeded.
+            failureReason:
+              type: string
+              description: A user-facing reason present when status is failed.
+    OrganizationAnalyticsReportResult:
+      oneOf:
+        - $ref: '#/components/schemas/OrganizationAnalyticsProjectSummaryResult'
+        - $ref: '#/components/schemas/OrganizationAnalyticsEmployeeActivityResult'
+      discriminator:
+        propertyName: reportType
+        mapping:
+          project_summary: '#/components/schemas/OrganizationAnalyticsProjectSummaryResult'
+          employee_activity: '#/components/schemas/OrganizationAnalyticsEmployeeActivityResult'
+    OrganizationAnalyticsProjectSummaryResult:
+      type: object
+      required:
+        - reportType
+        - asOf
+        - issueCount
+        - closedIssueCount
+        - projects
+      properties:
+        reportType:
+          type: string
+          const: project_summary
+        asOf:
+          type: string
+          format: date-time
+        issueCount:
+          type: integer
+          minimum: 0
+          description: Number of issues created in the selected projects and period.
+        closedIssueCount:
+          type: integer
+          minimum: 0
+          description: Number of those issues whose status is closed or done at asOf.
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnalyticsProjectTotals'
+    OrganizationAnalyticsEmployeeActivityResult:
+      type: object
+      required:
+        - reportType
+        - asOf
+        - employees
+      properties:
+        reportType:
+          type: string
+          const: employee_activity
+        asOf:
+          type: string
+          format: date-time
+        employees:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnalyticsEmployeeActivity'
+    AnalyticsProjectTotals:
+      type: object
+      required:
+        - projectId
+        - title
+        - issueCount
+        - closedIssueCount
+      properties:
+        projectId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        title:
+          type: string
+        issueCount:
+          type: integer
+          minimum: 0
+        closedIssueCount:
+          type: integer
+          minimum: 0
+    AnalyticsEmployeeActivity:
+      type: object
+      required:
+        - userId
+        - name
+        - issuesCreated
+        - issuesCommentedOn
+        - activityIndex
+      properties:
+        userId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        name:
+          type: string
+        issuesCreated:
+          type: integer
+          minimum: 0
+        issuesCommentedOn:
+          type: integer
+          minimum: 0
+        activityIndex:
+          type: integer
+          minimum: 0
+          description: Issues created plus distinct issues commented on in the period.
+    OrganizationAnalyticsReportPage:
+      type: object
+      required:
+        - items
+        - page
+        - pageSize
+        - hasNext
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrganizationAnalyticsReportSummary'
+        page:
+          type: integer
+          minimum: 1
+        pageSize:
+          type: integer
+          minimum: 1
+          maximum: 100
+        hasNext:
+          type: boolean
+          description: Whether another page exists.
+    ProjectPage:
+      type: object
+      required:
+        - items
+        - page
+        - pageSize
+        - hasNext
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Project'
+        page:
+          type: integer
+          minimum: 1
+        pageSize:
+          type: integer
+          minimum: 1
+          maximum: 100
+        hasNext:
+          type: boolean
+          description: Whether another page exists.
+    IssuePage:
+      type: object
+      required:
+        - items
+        - page
+        - pageSize
+        - hasNext
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Issue'
+        page:
+          type: integer
+          minimum: 1
+        pageSize:
+          type: integer
+          minimum: 1
+          maximum: 100
+        hasNext:
+          type: boolean
+          description: Whether another page exists.
+    Organization:
+      type: object
+      required:
+        - id
+        - title
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        title:
+          type: string
+    OrganizationCreate:
+      type: object
+      required:
+        - title
+      properties:
+        title:
+          type: string
+          pattern: ^[^\u0000]*$
+    OrganizationUpdate:
+      type: object
+      properties:
+        title:
+          type: string
+          pattern: ^[^\u0000]*$
+      minProperties: 1
+    User:
+      type: object
+      required:
+        - id
+        - organizationId
+        - name
+        - email
+        - accountType
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        organizationId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        avatarUrl:
+          type: string
+          format: uri
+        accountType:
+          type: string
+          enum:
+            - person
+            - service
+        roles:
+          type: array
+          items:
+            type: string
+    UserCreate:
+      type: object
+      required:
+        - organizationId
+        - name
+        - email
+        - accountType
+      properties:
+        organizationId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        avatarUrl:
+          type: string
+          format: uri
+        accountType:
+          type: string
+          enum:
+            - person
+            - service
+        roles:
+          type: array
+          items:
+            type: string
+    Project:
+      type: object
+      required:
+        - id
+        - organizationId
+        - title
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        organizationId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        title:
+          type: string
+        description:
+          type: string
+        allowedTags:
+          type: array
+          description: Tags the automatic classifier may apply in this project.
+          items:
+            type: string
+            minLength: 1
+    ProjectCreate:
+      type: object
+      required:
+        - organizationId
+        - title
+      properties:
+        organizationId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        title:
+          type: string
+          pattern: ^[^\u0000]*$
+        description:
+          type: string
+          pattern: ^[^\u0000]*$
+        allowedTags:
+          type: array
+          description: Tags the automatic classifier may apply in this project.
+          items:
+            type: string
+            minLength: 1
+            pattern: ^[^\u0000]*$
+    ProjectReplace:
+      type: object
+      required:
+        - title
+        - description
+      properties:
+        title:
+          type: string
+          pattern: ^[^\u0000]*$
+        description:
+          type: string
+          pattern: ^[^\u0000]*$
+        allowedTags:
+          type: array
+          description: Tags the automatic classifier may apply in this project.
+          items:
+            type: string
+            minLength: 1
+            pattern: ^[^\u0000]*$
+    ProjectUpdate:
+      type: object
+      properties:
+        title:
+          type: string
+          pattern: ^[^\u0000]*$
+        description:
+          type: string
+          pattern: ^[^\u0000]*$
+        allowedTags:
+          type: array
+          description: Tags the automatic classifier may apply in this project.
+          items:
+            type: string
+            minLength: 1
+            pattern: ^[^\u0000]*$
+      minProperties: 1
+    Issue:
+      type: object
+      required:
+        - id
+        - shortId
+        - projectId
+        - title
+        - description
+        - status
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        shortId:
+          type: string
+        projectId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        title:
+          type: string
+        description:
+          type: string
+        tags:
+          type: array
+          description: Combined manual and automatic tags, in that order.
+          items:
+            type: string
+        manualTags:
+          type: array
+          description: Tags set by the user. Use these when editing tags.
+          items:
+            type: string
+        automaticTags:
+          type: array
+          description: Tags selected by the project's classifier.
+          items:
+            type: string
+        status:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    IssueCreate:
+      type: object
+      required:
+        - projectId
+        - title
+        - description
+      properties:
+        projectId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        title:
+          type: string
+          pattern: ^[^\u0000]*$
+        description:
+          type: string
+          pattern: ^[^\u0000]*$
+        tags:
+          type: array
+          description: Manual tags set by the user.
+          items:
+            type: string
+            pattern: ^[^\u0000]*$
+    IssueUpdate:
+      type: object
+      properties:
+        title:
+          type: string
+          pattern: ^[^\u0000]*$
+        description:
+          type: string
+          pattern: ^[^\u0000]*$
+        tags:
+          type: array
+          description: Manual tags set by the user.
+          items:
+            type: string
+            pattern: ^[^\u0000]*$
+      minProperties: 1
+    Comment:
+      type: object
+      required:
+        - id
+        - issueId
+        - authorId
+        - body
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        issueId:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+        authorId:
+          type:
+            - integer
+            - 'null'
+          format: int64
+          minimum: 1
+          maximum: 9007199254740991
+          description: Null when no author is recorded.
+        body:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CommentCreate:
+      type: object
+      required:
+        - body
+      properties:
+        body:
+          type: string
+          pattern: ^[^\u0000]*$
+    CommentUpdate:
+      type: object
+      required:
+        - body
+      properties:
+        body:
+          type: string
+          pattern: ^[^\u0000]*$

@@ -1,0 +1,158 @@
+IngestionProvider:
+  type: string
+  enum: [jira, youtrack]
+
+IngestionSourceOrganization:
+  type: object
+  required: [id, name]
+  properties:
+    id: {type: string, minLength: 1}
+    name: {type: string}
+
+IngestionSourceOrganizationPage:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items: {$ref: '../openapi.yaml#/components/schemas/IngestionSourceOrganization'}
+    nextPageToken:
+      type: string
+      description: Present when another page is available.
+
+IngestionSourceProject:
+  type: object
+  required: [id, name]
+  properties:
+    id: {type: string, minLength: 1, maxLength: 200}
+    name: {type: string}
+
+IngestionSourceProjectPage:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items: {$ref: '../openapi.yaml#/components/schemas/IngestionSourceProject'}
+    nextPageToken:
+      type: string
+      description: Present when another page is available.
+
+IngestionProjectMapping:
+  type: object
+  additionalProperties: false
+  required: [sourceProjectId, targetProjectId]
+  properties:
+    sourceProjectId: {type: string, minLength: 1, maxLength: 200}
+    targetProjectId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+
+IngestionImportSource:
+  type: object
+  required: [provider, organizationId]
+  properties:
+    provider: {$ref: '../openapi.yaml#/components/schemas/IngestionProvider'}
+    organizationId: {type: string, minLength: 1, maxLength: 200}
+
+IngestionNewOrganization:
+  type: object
+  additionalProperties: false
+  required: [type]
+  properties:
+    type: {type: string, const: create}
+    name:
+      type: string
+      minLength: 1
+      maxLength: 200
+      description: Omit to use the source organization's name.
+
+IngestionExistingOrganization:
+  type: object
+  additionalProperties: false
+  required: [type, organizationId]
+  properties:
+    type: {type: string, const: existing}
+    organizationId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+    projectMappings:
+      type: [array, 'null']
+      description: >
+        Optional pairs of source and TaskSnipper projects. Each source and target can
+        appear once per request. Projects outside this list reuse an existing source
+        mapping or are created in the destination.
+      items: {$ref: '../openapi.yaml#/components/schemas/IngestionProjectMapping'}
+
+IngestionDestination:
+  oneOf:
+    - $ref: '../openapi.yaml#/components/schemas/IngestionNewOrganization'
+    - $ref: '../openapi.yaml#/components/schemas/IngestionExistingOrganization'
+  discriminator:
+    propertyName: type
+    mapping:
+      create: '../openapi.yaml#/components/schemas/IngestionNewOrganization'
+      existing: '../openapi.yaml#/components/schemas/IngestionExistingOrganization'
+
+IngestionImportCreate:
+  type: object
+  required: [source, destination]
+  properties:
+    source: {$ref: '../openapi.yaml#/components/schemas/IngestionImportSource'}
+    sourceOrganizationName:
+      type: string
+      minLength: 1
+      maxLength: 200
+      description: Display name shown before the tracker confirms the source organization.
+    destination: {$ref: '../openapi.yaml#/components/schemas/IngestionDestination'}
+
+IngestionImportAccepted:
+  type: object
+  required: [importId]
+  properties:
+    importId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+
+IngestionImportStatus:
+  type: string
+  enum: [queued, running, succeeded, failed]
+
+IngestionImportPhase:
+  type: string
+  enum: [queued, organization, users, projects, issues, finished]
+
+IngestionImportCounts:
+  type: object
+  description: Counts of source records processed, including records matched to existing data.
+  required: [users, projects, issues, issueProjectsCompleted]
+  properties:
+    users: {type: integer, minimum: 0}
+    projects: {type: integer, minimum: 0}
+    issues: {type: integer, minimum: 0}
+    issueProjectsCompleted:
+      type: integer
+      minimum: 0
+      description: Number of projects whose issue pages have been fully processed.
+
+IngestionImport:
+  type: object
+  required: [importId, source, destination, status, phase, counts, createdAt, updatedAt]
+  properties:
+    importId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+    source: {$ref: '../openapi.yaml#/components/schemas/IngestionImportSource'}
+    sourceOrganizationName:
+      type: string
+      description: Source organization name when known.
+    destination: {$ref: '../openapi.yaml#/components/schemas/IngestionDestination'}
+    status: {$ref: '../openapi.yaml#/components/schemas/IngestionImportStatus'}
+    phase: {$ref: '../openapi.yaml#/components/schemas/IngestionImportPhase'}
+    counts: {$ref: '../openapi.yaml#/components/schemas/IngestionImportCounts'}
+    organizationId:
+      type: integer
+      format: int64
+      minimum: 1
+      maximum: 9007199254740991
+      description: Destination organization ID once resolved.
+    destinationOrganizationName:
+      type: string
+      description: Display name of the resolved TaskSnipper organization.
+    failureReason:
+      type: string
+      description: User-facing reason present when the import fails.
+    createdAt: {type: string, format: date-time}
+    updatedAt: {type: string, format: date-time}

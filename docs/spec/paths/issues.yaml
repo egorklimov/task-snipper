@@ -1,0 +1,271 @@
+/issues:
+  get:
+    tags: [Issues]
+    operationId: listIssues
+    summary: Find issues by title
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/ProjectQuery'
+      - name: title
+        in: query
+        description: Case-insensitive substring to find in the title.
+        required: false
+        schema: {type: string, pattern: '^[^\u0000]*$'}
+      - $ref: '../openapi.yaml#/components/parameters/PageNumber'
+      - $ref: '../openapi.yaml#/components/parameters/PageSize'
+    responses:
+      '404': {$ref: '../openapi.yaml#/components/responses/NotFound'}
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '200':
+        description: A page of matching issues
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/IssuePage'}
+      '422': {description: Invalid query parameters}
+  post:
+    tags: [Issues]
+    operationId: createIssue
+    summary: Create an issue
+    description: A single creator cannot submit duplicate titles and descriptions within the same project.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueCreate'}
+    responses:
+      '400': {$ref: '../openapi.yaml#/components/responses/MalformedRequest'}
+      '422': {description: Invalid request body or duplicate issue}
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '201':
+        description: Created issue
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/Issue'}
+      '404': {description: Project not found}
+
+/issues/{issueId}:
+  parameters:
+    - name: issueId
+      in: path
+      required: true
+      schema: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+  get:
+    tags: [Issues]
+    operationId: getIssue
+    summary: Get an issue
+    responses:
+      '422': {description: Invalid issue ID}
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '200':
+        description: Issue
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/Issue'}
+      '404': {$ref: '../openapi.yaml#/components/responses/NotFound'}
+  patch:
+    tags: [Issues]
+    operationId: updateIssue
+    summary: Update an issue
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IssueUpdate'}
+    responses:
+      '400': {$ref: '../openapi.yaml#/components/responses/MalformedRequest'}
+      '404': {$ref: '../openapi.yaml#/components/responses/NotFound'}
+      '422': {description: Invalid issue ID or request body}
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '200':
+        description: Updated issue
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/Issue'}
+  delete:
+    tags: [Issues]
+    operationId: deleteIssue
+    summary: Delete an issue
+    responses:
+      '422': {description: Invalid issue ID}
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '204': {description: Issue deleted}
+      '404': {$ref: '../openapi.yaml#/components/responses/NotFound'}
+
+/issues/{issueId}/status:
+  parameters:
+    - name: issueId
+      in: path
+      required: true
+      schema: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+  patch:
+    tags: [Issues]
+    operationId: changeIssueStatus
+    summary: Change an issue's status
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status]
+            properties:
+              status: {type: string, pattern: '^[^\u0000]*$'}
+    responses:
+      '400': {$ref: '../openapi.yaml#/components/responses/MalformedRequest'}
+      '404': {$ref: '../openapi.yaml#/components/responses/NotFound'}
+      '422': {description: Invalid issue ID or request body}
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '200':
+        description: Updated issue
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/Issue'}
+
+/issues/{issueId}/links:
+  parameters:
+    - name: issueId
+      in: path
+      required: true
+      schema: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+  post:
+    tags: [Issue Links]
+    operationId: linkIssues
+    summary: Link this issue to another issue
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [targetIssueId, linkType, comment]
+            properties:
+              targetIssueId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+              linkType: {type: string, pattern: '^[^\u0000]*$', description: Name of a link type configured for the project. New projects include relates_to.}
+              comment: {type: string, pattern: '^[^\u0000]*$'}
+    responses:
+      '400': {$ref: '../openapi.yaml#/components/responses/MalformedRequest'}
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '201': {description: Issue link created}
+      '404': {description: Source or target issue not found}
+      '422': {description: "Invalid issue ID, relationship, or link type"}
+
+/issues/{issueId}/comments:
+  parameters:
+    - name: issueId
+      in: path
+      required: true
+      schema: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+  get:
+    tags: [Issue Comments]
+    operationId: listIssueComments
+    summary: List comments on an issue
+    responses:
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '200':
+        description: Comments
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {$ref: '../openapi.yaml#/components/schemas/Comment'}
+      '404': {description: Issue not found}
+      '422': {description: Invalid issue ID}
+  post:
+    tags: [Issue Comments]
+    operationId: addIssueComment
+    summary: Add a comment to an issue
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/CommentCreate'}
+    responses:
+      '400': {$ref: '../openapi.yaml#/components/responses/MalformedRequest'}
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '201':
+        description: Created comment
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/Comment'}
+      '404': {description: Issue not found}
+      '422': {description: Invalid issue ID or request body}
+
+/issues/{issueId}/comments/{commentId}:
+  parameters:
+    - name: issueId
+      in: path
+      required: true
+      schema: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+    - name: commentId
+      in: path
+      required: true
+      schema: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+  get:
+    tags: [Issue Comments]
+    operationId: getIssueComment
+    summary: Get a comment
+    responses:
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '200':
+        description: Comment
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/Comment'}
+      '404': {$ref: '../openapi.yaml#/components/responses/NotFound'}
+      '422': {description: Invalid issue ID or comment ID}
+  patch:
+    tags: [Issue Comments]
+    operationId: updateIssueComment
+    summary: Update a comment
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/CommentUpdate'}
+    responses:
+      '400': {$ref: '../openapi.yaml#/components/responses/MalformedRequest'}
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '200':
+        description: Updated comment
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/Comment'}
+      '404': {$ref: '../openapi.yaml#/components/responses/NotFound'}
+      '422': {description: "Invalid issue ID, comment ID, or request body"}
+  delete:
+    tags: [Issue Comments]
+    operationId: deleteIssueComment
+    summary: Delete a comment
+    responses:
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '204': {description: Comment deleted}
+      '404': {$ref: '../openapi.yaml#/components/responses/NotFound'}
+      '422': {description: Invalid issue ID or comment ID}
+
+/organizations/{organizationId}/issues/events:
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/OrganizationId'
+  get:
+    tags: [Issue Updates]
+    operationId: subscribeToIssueEvents
+    summary: Stream visible issue updates
+    responses:
+      '200':
+        description: The authorized event stream
+        content:
+          text/event-stream:
+            schema: {type: string}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '404': {$ref: '../openapi.yaml#/components/responses/NotFound'}

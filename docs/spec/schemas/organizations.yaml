@@ -1,0 +1,29 @@
+OrganizationPage:
+  type: object
+  required: [items, page, pageSize, hasNext]
+  properties:
+    items:
+      type: array
+      items: {$ref: '../openapi.yaml#/components/schemas/Organization'}
+    page: {type: integer, minimum: 1}
+    pageSize: {type: integer, minimum: 1, maximum: 100}
+    hasNext: {type: boolean, description: Whether another page exists.}
+
+Organization:
+  type: object
+  required: [id, title]
+  properties:
+    id: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+    title: {type: string}
+
+OrganizationCreate:
+  type: object
+  required: [title]
+  properties:
+    title: {type: string, pattern: '^[^\u0000]*$'}
+
+OrganizationUpdate:
+  type: object
+  properties:
+    title: {type: string, pattern: '^[^\u0000]*$'}
+  minProperties: 1

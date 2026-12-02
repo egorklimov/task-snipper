@@ -1,0 +1,147 @@
+/auth/sessions:
+  post:
+    tags: [Authentication]
+    operationId: createAuthSession
+    summary: Sign in with email and password
+    security: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/PasswordSignIn'}
+    responses:
+      '204':
+        description: The session cookie was issued
+        headers:
+          Set-Cookie: {$ref: '../openapi.yaml#/components/headers/SessionCookie'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+
+/auth/sessions/current:
+  delete:
+    tags: [Authentication]
+    operationId: deleteCurrentAuthSession
+    summary: Revoke the current session and clear its cookie
+    security: []
+    parameters:
+      - name: tasksnipper_session
+        in: cookie
+        schema: {type: string}
+    responses:
+      '204':
+        description: The session cookie was cleared
+        headers:
+          Set-Cookie: {$ref: '../openapi.yaml#/components/headers/SessionCookie'}
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+
+/auth/me:
+  get:
+    tags: [Authentication]
+    operationId: getCurrentAccount
+    summary: Get the signed-in account and its active workspace memberships
+    responses:
+      '200':
+        description: The account and its memberships
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/CurrentAccount'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+
+/auth/invitations/accept:
+  post:
+    tags: [Authentication]
+    operationId: acceptOrganizationInvitation
+    summary: Accept a single-use invitation and register if needed
+    security:
+      - SessionCookie: []
+      - {}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/InvitationAcceptance'}
+    responses:
+      '200':
+        description: The invitation was accepted. Registration also issues a session cookie.
+        headers:
+          Set-Cookie: {$ref: '../openapi.yaml#/components/headers/SessionCookie'}
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/Membership'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '404': {description: "The invitation is invalid, expired, used, or revoked"}
+      '409': {description: The recipient must sign in or the invited profile changed}
+      '422': {description: Registration requires a valid name and password}
+
+/organizations/{organizationId}/invitations:
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/OrganizationId'
+  get:
+    tags: [Authentication]
+    operationId: listOrganizationInvitations
+    summary: List pending invitations as an organization administrator
+    responses:
+      '200':
+        description: Pending invitations without tokens
+        content:
+          application/json:
+            schema:
+              type: array
+              items: {$ref: '../openapi.yaml#/components/schemas/OrganizationInvitation'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+  post:
+    tags: [Authentication]
+    operationId: createOrganizationInvitation
+    summary: Create an invitation as an organization administrator
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/InvitationCreate'}
+    responses:
+      '201':
+        description: Created invitation. The token is returned only here for delivery to the invitee.
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/IssuedInvitation'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '404': {description: The explicit target does not belong to this organization and email}
+      '409': {description: An existing profile needs to be selected or cannot be invited}
+
+/organizations/{organizationId}/invitations/{invitationId}:
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/OrganizationId'
+    - name: invitationId
+      in: path
+      required: true
+      schema: {type: integer, minimum: 1, maximum: 9007199254740991}
+  delete:
+    tags: [Authentication]
+    operationId: revokeOrganizationInvitation
+    summary: Revoke a pending invitation as an organization administrator
+    responses:
+      '204': {description: The invitation was revoked}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '404': {description: Pending invitation not found}
+
+/organizations/{organizationId}/members/{userId}:
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/OrganizationId'
+    - name: userId
+      in: path
+      required: true
+      schema: {type: integer, minimum: 1, maximum: 9007199254740991}
+  delete:
+    tags: [Authentication]
+    operationId: revokeOrganizationMembership
+    summary: Revoke workspace access while retaining the member's history
+    responses:
+      '204': {description: Access was revoked}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '404': {description: Member not found}
+      '409': {description: The organization needs another active administrator first}

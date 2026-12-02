@@ -1,0 +1,86 @@
+IssuePage:
+  type: object
+  required: [items, page, pageSize, hasNext]
+  properties:
+    items:
+      type: array
+      items: {$ref: '../openapi.yaml#/components/schemas/Issue'}
+    page: {type: integer, minimum: 1}
+    pageSize: {type: integer, minimum: 1, maximum: 100}
+    hasNext: {type: boolean, description: Whether another page exists.}
+
+Issue:
+  type: object
+  required: [id, shortId, projectId, title, description, status, createdAt, updatedAt]
+  properties:
+    id: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+    shortId: {type: string}
+    projectId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+    title: {type: string}
+    description: {type: string}
+    tags:
+      type: array
+      description: Combined manual and automatic tags, in that order.
+      items: {type: string}
+    manualTags:
+      type: array
+      description: Tags set by the user. Use these when editing tags.
+      items: {type: string}
+    automaticTags:
+      type: array
+      description: Tags selected by the project's classifier.
+      items: {type: string}
+    status: {type: string}
+    createdAt: {type: string, format: date-time}
+    updatedAt: {type: string, format: date-time}
+
+IssueCreate:
+  type: object
+  required: [projectId, title, description]
+  properties:
+    projectId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+    title: {type: string, pattern: '^[^\u0000]*$'}
+    description: {type: string, pattern: '^[^\u0000]*$'}
+    tags:
+      type: array
+      description: Manual tags set by the user.
+      items: {type: string, pattern: '^[^\u0000]*$'}
+
+IssueUpdate:
+  type: object
+  properties:
+    title: {type: string, pattern: '^[^\u0000]*$'}
+    description: {type: string, pattern: '^[^\u0000]*$'}
+    tags:
+      type: array
+      description: Manual tags set by the user.
+      items: {type: string, pattern: '^[^\u0000]*$'}
+  minProperties: 1
+
+Comment:
+  type: object
+  required: [id, issueId, authorId, body, createdAt, updatedAt]
+  properties:
+    id: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+    issueId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+    authorId:
+      type: [integer, 'null']
+      format: int64
+      minimum: 1
+      maximum: 9007199254740991
+      description: Null when no author is recorded.
+    body: {type: string}
+    createdAt: {type: string, format: date-time}
+    updatedAt: {type: string, format: date-time}
+
+CommentCreate:
+  type: object
+  required: [body]
+  properties:
+    body: {type: string, pattern: '^[^\u0000]*$'}
+
+CommentUpdate:
+  type: object
+  required: [body]
+  properties:
+    body: {type: string, pattern: '^[^\u0000]*$'}

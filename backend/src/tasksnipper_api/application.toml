@@ -1,0 +1,85 @@
+database_url = "postgresql+asyncpg://localhost/tasksnipper"
+redis_url = "redis://localhost:6379/0"
+analytics_statement_timeout_ms = 15000
+
+[api_db]
+pool_size = 5
+max_overflow = 10
+pool_timeout = 30.0
+pool_recycle = -1
+pool_pre_ping = false
+application_name = "tasksnipper-api"
+
+[analytics_db]
+pool_size = 2
+max_overflow = 0
+pool_timeout = 30.0
+pool_recycle = -1
+pool_pre_ping = true
+application_name = "tasksnipper-analytics-worker"
+
+[redis_cache]
+max_connections = 20
+socket_connect_timeout = 0.5
+socket_timeout = 1.0
+retry_attempts = 0
+ttl_seconds = 300
+
+[redis_broker]
+max_connections = 8
+socket_connect_timeout = 0.5
+socket_timeout = 1.0
+retry_attempts = 0
+namespace = "dramatiq"
+
+[ingestion]
+temporal_address = "localhost:7233"
+temporal_namespace = "default"
+task_queue = "ingestion"
+jira_url = "http://localhost:18101"
+youtrack_address = "localhost:15051"
+youtrack_max_attempts = 3
+youtrack_retry_base_delay = 0.1
+youtrack_retry_max_delay = 1.0
+youtrack_failure_threshold = 3
+youtrack_circuit_cooldown = 10.0
+account = "default"
+requests_per_second = 15
+request_timeout = 5.0
+page_size = 50
+
+[ingestion_db]
+pool_size = 2
+max_overflow = 0
+pool_timeout = 30.0
+pool_recycle = -1
+pool_pre_ping = true
+application_name = "tasksnipper-ingestion-worker"
+
+[tagging]
+enabled = false
+temporal_address = "localhost:7233"
+temporal_namespace = "default"
+task_queue = "issue-auto-tagging"
+ollama_url = "http://127.0.0.1:11434"
+model = "qwen3:1.7b"
+request_timeout = 90.0
+concurrency = 1
+
+[tagging_db]
+pool_size = 2
+max_overflow = 0
+pool_timeout = 30.0
+pool_recycle = -1
+pool_pre_ping = true
+application_name = "tasksnipper-tagging-worker"
+
+[assistant]
+enabled = false
+temporal_address = "localhost:7233"
+temporal_namespace = "default"
+task_queue = "issue-semantic-search"
+ollama_url = "http://127.0.0.1:11434"
+chat_model = "qwen3:1.7b"
+embedding_model = "qwen3-embedding:0.6b"
+request_timeout = 90.0

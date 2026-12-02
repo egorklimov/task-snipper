@@ -1,0 +1,298 @@
+openapi: 3.1.0
+info:
+  title: TaskSnipper API
+  version: 0.0.1
+  description: |-
+    Issue tracking backend. Browser requests that change data must send the allowed Origin.
+    Non-browser clients without Origin must send X-CSRF-Protection: 1.
+servers:
+  - url: https://api.tasksnipper.example.com/v1
+    description: Placeholder production URL
+security:
+  - SessionCookie: []
+tags:
+  - name: Authentication
+  - name: Organizations
+  - name: Organization Analytics
+  - name: Users
+  - name: Projects
+  - name: Issues
+  - name: Issue Search
+  - name: Issue Assistant
+  - name: Issue Updates
+  - name: Issue Links
+  - name: Issue Comments
+  - name: Ingestion
+paths:
+  /auth/sessions:
+    $ref: "./paths/auth.yaml#/~1auth~1sessions"
+  /auth/sessions/current:
+    $ref: "./paths/auth.yaml#/~1auth~1sessions~1current"
+  /auth/me:
+    $ref: "./paths/auth.yaml#/~1auth~1me"
+  /auth/invitations/accept:
+    $ref: "./paths/auth.yaml#/~1auth~1invitations~1accept"
+  /organizations/{organizationId}/invitations:
+    $ref: "./paths/auth.yaml#/~1organizations~1{organizationId}~1invitations"
+  /organizations/{organizationId}/invitations/{invitationId}:
+    $ref: "./paths/auth.yaml#/~1organizations~1{organizationId}~1invitations~1{invitationId}"
+  /organizations/{organizationId}/members/{userId}:
+    $ref: "./paths/auth.yaml#/~1organizations~1{organizationId}~1members~1{userId}"
+  /organizations:
+    $ref: "./paths/organizations.yaml#/~1organizations"
+  /organizations/{organizationId}:
+    $ref: "./paths/organizations.yaml#/~1organizations~1{organizationId}"
+  /organizations/{organizationId}/search/indexing-status:
+    $ref: "./paths/search.yaml#/~1organizations~1{organizationId}~1search~1indexing-status"
+  /organizations/{organizationId}/assistant/sessions:
+    $ref: "./paths/assistant.yaml#/~1organizations~1{organizationId}~1assistant~1sessions"
+  /organizations/{organizationId}/assistant/sessions/{sessionId}:
+    $ref: "./paths/assistant.yaml#/~1organizations~1{organizationId}~1assistant~1sessions~1{sessionId}"
+  /organizations/{organizationId}/assistant/chat:
+    $ref: "./paths/assistant.yaml#/~1organizations~1{organizationId}~1assistant~1chat"
+  /organizations/{organizationId}/assistant/sessions/{sessionId}/turns/{turnId}:
+    $ref: "./paths/assistant.yaml#/~1organizations~1{organizationId}~1assistant~1sessions~1{sessionId}~1turns~1{turnId}"
+  /organizations/{organizationId}/assistant/sessions/{sessionId}/turns/{turnId}/events:
+    $ref: "./paths/assistant.yaml#/~1organizations~1{organizationId}~1assistant~1sessions~1{sessionId}~1turns~1{turnId}~1events"
+  /organizations/{organizationId}/analytics/reports:
+    $ref: "./paths/analytics.yaml#/~1organizations~1{organizationId}~1analytics~1reports"
+  /organizations/{organizationId}/analytics/reports/{reportId}:
+    $ref: "./paths/analytics.yaml#/~1organizations~1{organizationId}~1analytics~1reports~1{reportId}"
+  /users:
+    $ref: "./paths/users.yaml#/~1users"
+  /users:by-email:
+    $ref: "./paths/users.yaml#/~1users:by-email"
+  /projects:
+    $ref: "./paths/projects.yaml#/~1projects"
+  /projects/{projectId}:
+    $ref: "./paths/projects.yaml#/~1projects~1{projectId}"
+  /issues:
+    $ref: "./paths/issues.yaml#/~1issues"
+  /issues/{issueId}:
+    $ref: "./paths/issues.yaml#/~1issues~1{issueId}"
+  /issues/{issueId}/status:
+    $ref: "./paths/issues.yaml#/~1issues~1{issueId}~1status"
+  /issues/{issueId}/links:
+    $ref: "./paths/issues.yaml#/~1issues~1{issueId}~1links"
+  /issues/{issueId}/comments:
+    $ref: "./paths/issues.yaml#/~1issues~1{issueId}~1comments"
+  /issues/{issueId}/comments/{commentId}:
+    $ref: "./paths/issues.yaml#/~1issues~1{issueId}~1comments~1{commentId}"
+  /ingestion/sources/{provider}/organizations:
+    $ref: "./paths/ingestion.yaml#/~1ingestion~1sources~1{provider}~1organizations"
+  /ingestion/sources/{provider}/organizations/{sourceOrganizationId}/projects:
+    $ref: "./paths/ingestion.yaml#/~1ingestion~1sources~1{provider}~1organizations~1{sourceOrganizationId}~1projects"
+  /ingestion/imports:
+    $ref: "./paths/ingestion.yaml#/~1ingestion~1imports"
+  /ingestion/imports/{importId}:
+    $ref: "./paths/ingestion.yaml#/~1ingestion~1imports~1{importId}"
+  /organizations/{organizationId}/issues/events:
+    $ref: "./paths/issues.yaml#/~1organizations~1{organizationId}~1issues~1events"
+  /organizations/{organizationId}/analytics/events:
+    $ref: "./paths/analytics.yaml#/~1organizations~1{organizationId}~1analytics~1events"
+  /ingestion/imports/{importId}/events:
+    $ref: "./paths/ingestion.yaml#/~1ingestion~1imports~1{importId}~1events"
+components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: tasksnipper_session
+  headers:
+    SessionCookie:
+      description: Server-side session cookie issued or cleared by the API
+      schema: {type: string}
+  responses:
+    MalformedRequest:
+      description: The request body or a request header could not be parsed
+    NotFound:
+      description: Resource not found
+    AuthenticationRequired:
+      description: Sign-in is required or the session has expired
+    AccessDenied:
+      description: The account lacks access or the request did not pass the origin check
+  parameters:
+    AssistantSessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    AssistantTurnId:
+      name: turnId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    PageNumber:
+      name: page
+      in: query
+      description: Page number, starting at one.
+      schema: {type: integer, minimum: 1, maximum: 2147483647, default: 1}
+    PageSize:
+      name: pageSize
+      in: query
+      description: Maximum number of items per page.
+      schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+    OrganizationId:
+      name: organizationId
+      in: path
+      required: true
+      schema: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+    OrganizationAnalyticsReportId:
+      name: reportId
+      in: path
+      required: true
+      schema: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+    IngestionImportId:
+      name: importId
+      in: path
+      required: true
+      schema: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+    OrganizationQuery:
+      name: organizationId
+      in: query
+      required: true
+      schema: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+    ProjectQuery:
+      name: projectId
+      in: query
+      required: true
+      schema: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+  schemas:
+    PasswordSignIn:
+      $ref: "./schemas/auth.yaml#/PasswordSignIn"
+    InvitationAcceptance:
+      $ref: "./schemas/auth.yaml#/InvitationAcceptance"
+    InvitationCreate:
+      $ref: "./schemas/auth.yaml#/InvitationCreate"
+    OrganizationInvitation:
+      $ref: "./schemas/auth.yaml#/OrganizationInvitation"
+    IssuedInvitation:
+      $ref: "./schemas/auth.yaml#/IssuedInvitation"
+    Membership:
+      $ref: "./schemas/auth.yaml#/Membership"
+    CurrentAccount:
+      $ref: "./schemas/auth.yaml#/CurrentAccount"
+    IssueIndexState:
+      $ref: "./schemas/search.yaml#/IssueIndexState"
+    IssueIndexStatus:
+      $ref: "./schemas/search.yaml#/IssueIndexStatus"
+    AssistantChatRequest:
+      $ref: "./schemas/assistant.yaml#/AssistantChatRequest"
+    AssistantIssueDraft:
+      $ref: "./schemas/assistant.yaml#/AssistantIssueDraft"
+    AssistantIssueReference:
+      $ref: "./schemas/assistant.yaml#/AssistantIssueReference"
+    AssistantProjectOption:
+      $ref: "./schemas/assistant.yaml#/AssistantProjectOption"
+    AssistantProjectChoices:
+      $ref: "./schemas/assistant.yaml#/AssistantProjectChoices"
+    AssistantProjectProgress:
+      $ref: "./schemas/assistant.yaml#/AssistantProjectProgress"
+    AssistantTurnBlock:
+      $ref: "./schemas/assistant.yaml#/AssistantTurnBlock"
+    AssistantTurnAccepted:
+      $ref: "./schemas/assistant.yaml#/AssistantTurnAccepted"
+    AssistantEventCursor:
+      $ref: "./schemas/assistant.yaml#/AssistantEventCursor"
+    AssistantTurnStatus:
+      $ref: "./schemas/assistant.yaml#/AssistantTurnStatus"
+    AssistantTurnStage:
+      $ref: "./schemas/assistant.yaml#/AssistantTurnStage"
+    AssistantSession:
+      $ref: "./schemas/assistant.yaml#/AssistantSession"
+    AssistantSessionPage:
+      $ref: "./schemas/assistant.yaml#/AssistantSessionPage"
+    AssistantSessionTurn:
+      $ref: "./schemas/assistant.yaml#/AssistantSessionTurn"
+    AssistantSessionDetail:
+      $ref: "./schemas/assistant.yaml#/AssistantSessionDetail"
+    IngestionProvider:
+      $ref: "./schemas/ingestion.yaml#/IngestionProvider"
+    IngestionSourceOrganization:
+      $ref: "./schemas/ingestion.yaml#/IngestionSourceOrganization"
+    IngestionSourceOrganizationPage:
+      $ref: "./schemas/ingestion.yaml#/IngestionSourceOrganizationPage"
+    IngestionSourceProject:
+      $ref: "./schemas/ingestion.yaml#/IngestionSourceProject"
+    IngestionSourceProjectPage:
+      $ref: "./schemas/ingestion.yaml#/IngestionSourceProjectPage"
+    IngestionProjectMapping:
+      $ref: "./schemas/ingestion.yaml#/IngestionProjectMapping"
+    IngestionImportSource:
+      $ref: "./schemas/ingestion.yaml#/IngestionImportSource"
+    IngestionNewOrganization:
+      $ref: "./schemas/ingestion.yaml#/IngestionNewOrganization"
+    IngestionExistingOrganization:
+      $ref: "./schemas/ingestion.yaml#/IngestionExistingOrganization"
+    IngestionDestination:
+      $ref: "./schemas/ingestion.yaml#/IngestionDestination"
+    IngestionImportCreate:
+      $ref: "./schemas/ingestion.yaml#/IngestionImportCreate"
+    IngestionImportAccepted:
+      $ref: "./schemas/ingestion.yaml#/IngestionImportAccepted"
+    IngestionImportStatus:
+      $ref: "./schemas/ingestion.yaml#/IngestionImportStatus"
+    IngestionImportPhase:
+      $ref: "./schemas/ingestion.yaml#/IngestionImportPhase"
+    IngestionImportCounts:
+      $ref: "./schemas/ingestion.yaml#/IngestionImportCounts"
+    IngestionImport:
+      $ref: "./schemas/ingestion.yaml#/IngestionImport"
+    OrganizationPage:
+      $ref: "./schemas/organizations.yaml#/OrganizationPage"
+    OrganizationAnalyticsReportType:
+      $ref: "./schemas/analytics.yaml#/OrganizationAnalyticsReportType"
+    OrganizationAnalyticsReportCreate:
+      $ref: "./schemas/analytics.yaml#/OrganizationAnalyticsReportCreate"
+    OrganizationAnalyticsReportAccepted:
+      $ref: "./schemas/analytics.yaml#/OrganizationAnalyticsReportAccepted"
+    OrganizationAnalyticsReportSummary:
+      $ref: "./schemas/analytics.yaml#/OrganizationAnalyticsReportSummary"
+    OrganizationAnalyticsReport:
+      $ref: "./schemas/analytics.yaml#/OrganizationAnalyticsReport"
+    OrganizationAnalyticsReportResult:
+      $ref: "./schemas/analytics.yaml#/OrganizationAnalyticsReportResult"
+    OrganizationAnalyticsProjectSummaryResult:
+      $ref: "./schemas/analytics.yaml#/OrganizationAnalyticsProjectSummaryResult"
+    OrganizationAnalyticsEmployeeActivityResult:
+      $ref: "./schemas/analytics.yaml#/OrganizationAnalyticsEmployeeActivityResult"
+    AnalyticsProjectTotals:
+      $ref: "./schemas/analytics.yaml#/AnalyticsProjectTotals"
+    AnalyticsEmployeeActivity:
+      $ref: "./schemas/analytics.yaml#/AnalyticsEmployeeActivity"
+    OrganizationAnalyticsReportPage:
+      $ref: "./schemas/analytics.yaml#/OrganizationAnalyticsReportPage"
+    ProjectPage:
+      $ref: "./schemas/projects.yaml#/ProjectPage"
+    IssuePage:
+      $ref: "./schemas/issues.yaml#/IssuePage"
+    Organization:
+      $ref: "./schemas/organizations.yaml#/Organization"
+    OrganizationCreate:
+      $ref: "./schemas/organizations.yaml#/OrganizationCreate"
+    OrganizationUpdate:
+      $ref: "./schemas/organizations.yaml#/OrganizationUpdate"
+    User:
+      $ref: "./schemas/users.yaml#/User"
+    UserCreate:
+      $ref: "./schemas/users.yaml#/UserCreate"
+    Project:
+      $ref: "./schemas/projects.yaml#/Project"
+    ProjectCreate:
+      $ref: "./schemas/projects.yaml#/ProjectCreate"
+    ProjectReplace:
+      $ref: "./schemas/projects.yaml#/ProjectReplace"
+    ProjectUpdate:
+      $ref: "./schemas/projects.yaml#/ProjectUpdate"
+    Issue:
+      $ref: "./schemas/issues.yaml#/Issue"
+    IssueCreate:
+      $ref: "./schemas/issues.yaml#/IssueCreate"
+    IssueUpdate:
+      $ref: "./schemas/issues.yaml#/IssueUpdate"
+    Comment:
+      $ref: "./schemas/issues.yaml#/Comment"
+    CommentCreate:
+      $ref: "./schemas/issues.yaml#/CommentCreate"
+    CommentUpdate:
+      $ref: "./schemas/issues.yaml#/CommentUpdate"

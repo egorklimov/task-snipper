@@ -1,0 +1,26 @@
+User:
+  type: object
+  required: [id, organizationId, name, email, accountType]
+  properties:
+    id: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+    organizationId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+    name: {type: string}
+    email: {type: string, format: email}
+    avatarUrl: {type: string, format: uri}
+    accountType: {type: string, enum: [person, service]}
+    roles:
+      type: array
+      items: {type: string}
+
+UserCreate:
+  type: object
+  required: [organizationId, name, email, accountType]
+  properties:
+    organizationId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+    name: {type: string}
+    email: {type: string, format: email}
+    avatarUrl: {type: string, format: uri}
+    accountType: {type: string, enum: [person, service]}
+    roles:
+      type: array
+      items: {type: string}

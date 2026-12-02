@@ -1,0 +1,28 @@
+# Local configuration and editor state
+.env*
+!.env.example
+.idea/
+.vscode/
+.agents/
+.codex/
+
+# Dependencies and build output
+.venv/
+node_modules/
+.pnpm-store/
+dist/
+build/
+*.egg-info/
+__pycache__/
+*.py[cod]
+
+# Test and lint output
+.pytest_cache/
+.hypothesis/
+.ruff_cache/
+.import_linter_cache
+.coverage
+htmlcov/
+
+playwright-report/
+test-results/

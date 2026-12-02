@@ -1,0 +1,127 @@
+OrganizationAnalyticsReportType:
+  type: string
+  enum: [project_summary, employee_activity]
+
+OrganizationAnalyticsReportCreate:
+  type: object
+  required: [createdFrom, createdBefore]
+  description: Report period. createdFrom must precede createdBefore.
+  properties:
+    reportType:
+      $ref: '../openapi.yaml#/components/schemas/OrganizationAnalyticsReportType'
+      default: project_summary
+    createdFrom:
+      type: string
+      format: date-time
+      description: Inclusive start of the period.
+    createdBefore:
+      type: string
+      format: date-time
+      description: Exclusive end of the period.
+    projectIds:
+      type: array
+      minItems: 1
+      uniqueItems: true
+      description: Projects for project_summary. Omit to cover all projects. employee_activity covers the organization.
+      items: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+
+OrganizationAnalyticsReportAccepted:
+  type: object
+  required: [reportId]
+  properties:
+    reportId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+
+OrganizationAnalyticsReportSummary:
+  type: object
+  required: [reportId, reportType, status, createdAt, filters]
+  properties:
+    reportId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+    reportType: {$ref: '../openapi.yaml#/components/schemas/OrganizationAnalyticsReportType'}
+    status:
+      type: string
+      enum: [queued, running, succeeded, failed]
+    createdAt: {type: string, format: date-time}
+    filters: {$ref: '../openapi.yaml#/components/schemas/OrganizationAnalyticsReportCreate'}
+
+OrganizationAnalyticsReport:
+  allOf:
+    - $ref: '../openapi.yaml#/components/schemas/OrganizationAnalyticsReportSummary'
+    - type: object
+      properties:
+        result:
+          $ref: '../openapi.yaml#/components/schemas/OrganizationAnalyticsReportResult'
+          description: Present when status is succeeded.
+        failureReason:
+          type: string
+          description: A user-facing reason present when status is failed.
+
+OrganizationAnalyticsReportResult:
+  oneOf:
+    - $ref: '../openapi.yaml#/components/schemas/OrganizationAnalyticsProjectSummaryResult'
+    - $ref: '../openapi.yaml#/components/schemas/OrganizationAnalyticsEmployeeActivityResult'
+  discriminator:
+    propertyName: reportType
+    mapping:
+      project_summary: '../openapi.yaml#/components/schemas/OrganizationAnalyticsProjectSummaryResult'
+      employee_activity: '../openapi.yaml#/components/schemas/OrganizationAnalyticsEmployeeActivityResult'
+
+OrganizationAnalyticsProjectSummaryResult:
+  type: object
+  required: [reportType, asOf, issueCount, closedIssueCount, projects]
+  properties:
+    reportType: {type: string, const: project_summary}
+    asOf: {type: string, format: date-time}
+    issueCount:
+      type: integer
+      minimum: 0
+      description: Number of issues created in the selected projects and period.
+    closedIssueCount:
+      type: integer
+      minimum: 0
+      description: Number of those issues whose status is closed or done at asOf.
+    projects:
+      type: array
+      items: {$ref: '../openapi.yaml#/components/schemas/AnalyticsProjectTotals'}
+
+OrganizationAnalyticsEmployeeActivityResult:
+  type: object
+  required: [reportType, asOf, employees]
+  properties:
+    reportType: {type: string, const: employee_activity}
+    asOf: {type: string, format: date-time}
+    employees:
+      type: array
+      items: {$ref: '../openapi.yaml#/components/schemas/AnalyticsEmployeeActivity'}
+
+AnalyticsProjectTotals:
+  type: object
+  required: [projectId, title, issueCount, closedIssueCount]
+  properties:
+    projectId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+    title: {type: string}
+    issueCount: {type: integer, minimum: 0}
+    closedIssueCount: {type: integer, minimum: 0}
+
+AnalyticsEmployeeActivity:
+  type: object
+  required: [userId, name, issuesCreated, issuesCommentedOn, activityIndex]
+  properties:
+    userId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+    name: {type: string}
+    issuesCreated: {type: integer, minimum: 0}
+    issuesCommentedOn: {type: integer, minimum: 0}
+    activityIndex:
+      type: integer
+      minimum: 0
+      description: Issues created plus distinct issues commented on in the period.
+
+OrganizationAnalyticsReportPage:
+  type: object
+  required: [items, page, pageSize, hasNext]
+  properties:
+    items:
+      type: array
+      items: {$ref: '../openapi.yaml#/components/schemas/OrganizationAnalyticsReportSummary'}
+    page: {type: integer, minimum: 1}
+    pageSize: {type: integer, minimum: 1, maximum: 100}
+    hasNext: {type: boolean, description: Whether another page exists.}

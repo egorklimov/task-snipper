@@ -1,0 +1,20 @@
+/organizations/{organizationId}/search/indexing-status:
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/OrganizationId'
+  get:
+    tags: [Issue Search]
+    operationId: getIssueIndexStatus
+    summary: Get the organization's semantic search indexing progress
+    description: Requires an administrator of the requested organization.
+    responses:
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '200':
+        description: Coverage of current issue revisions for the configured embedding model.
+        headers:
+          Cache-Control:
+            schema: {type: string, const: no-store}
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/IssueIndexStatus'}
+      '403': {description: The caller is not an administrator of the requested organization}
+      '503': {description: No assistant actor is configured for the local deployment}

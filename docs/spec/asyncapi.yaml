@@ -1,0 +1,232 @@
+asyncapi: 3.0.0
+info:
+  title: Tasksnipper Realtime API
+  version: 1.0.0
+  description: |-
+    Server-Sent Events (SSE) for issue changes, analytics readiness, import progress, and streamed assistant replies.
+servers:
+  production:
+    host: api.tasksnipper.example.com
+    pathname: /v1
+    protocol: https
+    description: Subscribe to organization-scoped events over SSE.
+channels:
+  issueEvents:
+    address: /organizations/{organizationId}/issues/events
+    description: Live issue changes for an organization.
+    parameters:
+      organizationId:
+        description: Organization whose issue changes are streamed.
+        $ref: '#/components/parameters/OrganizationId'
+    messages:
+      ready:
+        $ref: '#/components/messages/Ready'
+      issueChanged:
+        $ref: '#/components/messages/IssueChanged'
+  organizationAnalyticsEvents:
+    address: /organizations/{organizationId}/analytics/events
+    description: Live report readiness events for an organization over SSE.
+    parameters:
+      organizationId:
+        $ref: '#/components/parameters/OrganizationId'
+    messages:
+      ready:
+        $ref: '#/components/messages/Ready'
+      reportReady:
+        $ref: '#/components/messages/OrganizationAnalyticsReportReady'
+  ingestionImportEvents:
+    address: /ingestion/imports/{importId}/events
+    description: Live updates for one import over SSE.
+    parameters:
+      importId:
+        $ref: '#/components/parameters/IngestionImportId'
+    messages:
+      ready:
+        $ref: '#/components/messages/Ready'
+      updated:
+        $ref: '#/components/messages/IngestionImportUpdated'
+  assistantTurnEvents:
+    address: /organizations/{organizationId}/assistant/sessions/{sessionId}/turns/{turnId}/events
+    description: Replayable events for one assistant turn over SSE.
+    parameters:
+      organizationId:
+        $ref: '#/components/parameters/OrganizationId'
+      sessionId:
+        $ref: '#/components/parameters/AssistantSessionId'
+      turnId:
+        $ref: '#/components/parameters/AssistantTurnId'
+    messages:
+      status:
+        $ref: '#/components/messages/AssistantTurnStatus'
+      delta:
+        $ref: '#/components/messages/AssistantReplyDelta'
+      snapshotRequired:
+        $ref: '#/components/messages/AssistantSnapshotRequired'
+operations:
+  subscribeToIssueEvents:
+    action: receive
+    channel:
+      $ref: '#/channels/issueEvents'
+    summary: Receive issue updates
+    description: |-
+      The server sends a ready event when the subscription becomes active.
+      Fetch the current state through REST on each ready event, including after
+      reconnecting. Updates are delivered live, with no replay for disconnected
+      clients. The SSE event name matches the eventType field of each issue change.
+    messages:
+      - $ref: '#/channels/issueEvents/messages/ready'
+      - $ref: '#/channels/issueEvents/messages/issueChanged'
+  subscribeToOrganizationAnalyticsEvents:
+    action: receive
+    channel:
+      $ref: '#/channels/organizationAnalyticsEvents'
+    summary: Receive analytics report readiness updates
+    description: |-
+      The server sends ready when the subscription becomes active. Fetch current
+      reports through REST on each ready event, including after reconnecting.
+      Report readiness events are delivered live, with no replay. The SSE event
+      name matches the eventType field.
+    messages:
+      - $ref: '#/channels/organizationAnalyticsEvents/messages/ready'
+      - $ref: '#/channels/organizationAnalyticsEvents/messages/reportReady'
+  subscribeToIngestionImport:
+    action: receive
+    channel:
+      $ref: '#/channels/ingestionImportEvents'
+    summary: Receive status, phase, and progress updates for an import
+    description: |-
+      Read current import details through REST when the subscription sends ready,
+      including after reconnecting. Apply live progress from ingestion.import.updated
+      and fetch details on completion or failure for the destination or failure reason.
+      Events are delivered live without replay.
+    messages:
+      - $ref: '#/channels/ingestionImportEvents/messages/ready'
+      - $ref: '#/channels/ingestionImportEvents/messages/updated'
+  subscribeToAssistantTurn:
+    action: receive
+    channel:
+      $ref: '#/channels/assistantTurnEvents'
+    summary: Receive assistant progress and reply fragments
+    description: |-
+      The SSE id is a monotonically increasing sequence scoped to the turn.
+      Reconnect using Last-Event-ID to resume after the last processed event.
+      Read the turn through REST after a terminal status or assistant.snapshot.required.
+      When a saved snapshot is still active, resubscribe with after set to its lastEventId.
+    messages:
+      - $ref: '#/channels/assistantTurnEvents/messages/status'
+      - $ref: '#/channels/assistantTurnEvents/messages/delta'
+      - $ref: '#/channels/assistantTurnEvents/messages/snapshotRequired'
+components:
+  parameters:
+    OrganizationId:
+      description: Organization whose issue changes are streamed.
+      location: $message.payload#/organizationId
+      examples: [123]
+    AssistantSessionId:
+      description: The conversation to which this turn belongs.
+      location: $message.payload#/sessionId
+    AssistantTurnId:
+      description: The turn whose reply is streamed.
+      location: $message.payload#/turnId
+    IngestionImportId:
+      description: Import whose progress is streamed.
+      location: $message.payload#/importId
+  messages:
+    AssistantTurnStatus:
+      name: assistant.turn.status
+      summary: The turn's status or stage changed.
+      contentType: application/json
+      payload:
+        type: object
+        required: [organizationId, sessionId, turnId, status]
+        properties:
+          organizationId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+          sessionId: {type: string, format: uuid}
+          turnId: {type: string, format: uuid}
+          status: {$ref: './openapi.bundle.yaml#/components/schemas/AssistantTurnStatus'}
+          stage: {$ref: './openapi.bundle.yaml#/components/schemas/AssistantTurnStage'}
+    AssistantReplyDelta:
+      name: assistant.reply.delta
+      summary: Append text to the streaming reply.
+      contentType: application/json
+      payload:
+        type: object
+        required: [organizationId, sessionId, turnId, delta]
+        properties:
+          organizationId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+          sessionId: {type: string, format: uuid}
+          turnId: {type: string, format: uuid}
+          delta: {type: string, minLength: 1}
+    AssistantSnapshotRequired:
+      name: assistant.snapshot.required
+      summary: The requested cursor is no longer available. Fetch the turn snapshot and reconnect.
+      contentType: application/json
+      payload:
+        type: object
+        required: [organizationId, sessionId, turnId]
+        properties:
+          organizationId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+          sessionId: {type: string, format: uuid}
+          turnId: {type: string, format: uuid}
+    Ready:
+      name: ready
+      summary: The live subscription is ready.
+      contentType: application/json
+      payload:
+        type: object
+        additionalProperties: false
+    OrganizationAnalyticsReportReady:
+      name: organization.analytics.report.ready
+      summary: A successful analytics report is available through REST.
+      contentType: application/json
+      payload:
+        type: object
+        required: [eventId, eventType, occurredAt, organizationId, reportId]
+        properties:
+          eventId:
+            type: string
+            format: uuid
+            description: Unique identifier shared with the persisted outbox event.
+          eventType:
+            type: string
+            enum: [organization.analytics.report.ready]
+          occurredAt: {type: string, format: date-time}
+          organizationId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+          reportId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+    IngestionImportUpdated:
+      name: ingestion.import.updated
+      summary: The import status, phase, or counts changed.
+      contentType: application/json
+      payload:
+        type: object
+        required: [eventId, eventType, occurredAt, importId, status, phase, counts]
+        properties:
+          eventId: {type: string, format: uuid}
+          eventType: {type: string, enum: [ingestion.import.updated]}
+          occurredAt: {type: string, format: date-time}
+          importId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+          status: {type: string, enum: [queued, running, succeeded, failed]}
+          phase: {type: string, enum: [queued, organization, users, projects, issues, finished]}
+          counts: {$ref: './openapi.bundle.yaml#/components/schemas/IngestionImportCounts'}
+    IssueChanged:
+      name: IssueChanged
+      title: Issue changed
+      summary: An issue was created, updated, or deleted.
+      contentType: application/json
+      payload:
+        type: object
+        required: [eventId, eventType, occurredAt, organizationId, projectId, issueId]
+        properties:
+          eventId:
+            type: string
+            format: uuid
+            description: Unique identifier shared with the persisted outbox event.
+          eventType:
+            type: string
+            enum: [issue.created, issue.updated, issue.deleted]
+          occurredAt:
+            type: string
+            format: date-time
+          organizationId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+          projectId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+          issueId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}

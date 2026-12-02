@@ -1,0 +1,88 @@
+/organizations/{organizationId}/analytics/reports:
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/OrganizationId'
+  get:
+    tags: [Organization Analytics]
+    operationId: listOrganizationAnalyticsReports
+    summary: List analytics reports for an organization
+    description: Returns reports newest first, ordered by creation time and then report ID, both descending.
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/PageNumber'
+      - $ref: '../openapi.yaml#/components/parameters/PageSize'
+    responses:
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '200':
+        description: A page of reports with their current status
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/OrganizationAnalyticsReportPage'}
+      '404': {$ref: '../openapi.yaml#/components/responses/NotFound'}
+      '422': {description: Invalid organization ID or pagination parameters}
+  post:
+    tags: [Organization Analytics]
+    operationId: createOrganizationAnalyticsReport
+    summary: Request an analytics report for an organization
+    parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        description: A client-generated UUID. Retrying with the same key and parameters in the same organization returns the original acceptance response.
+        schema: {type: string, format: uuid}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrganizationAnalyticsReportCreate'}
+    responses:
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '202':
+        description: Report generation accepted
+        headers:
+          Location:
+            required: true
+            description: URI of the report, where the client can read its status and result.
+            schema: {type: string, format: uri-reference}
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/OrganizationAnalyticsReportAccepted'}
+      '404': {description: Organization or a selected project in that organization was not found}
+      '409': {description: The key has already been used for different report parameters in this organization}
+      '422': {description: "Invalid organization ID, report parameters, date range, or idempotency key"}
+
+/organizations/{organizationId}/analytics/reports/{reportId}:
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/OrganizationId'
+    - $ref: '../openapi.yaml#/components/parameters/OrganizationAnalyticsReportId'
+  get:
+    tags: [Organization Analytics]
+    operationId: getOrganizationAnalyticsReport
+    summary: Get the status and result of an analytics report
+    responses:
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '200':
+        description: Report with its current status
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/OrganizationAnalyticsReport'}
+      '404': {description: Report not found in this organization}
+      '422': {description: Invalid organization ID or report ID}
+
+/organizations/{organizationId}/analytics/events:
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/OrganizationId'
+  get:
+    tags: [Organization Analytics]
+    operationId: subscribeToAnalyticsEvents
+    summary: Stream organization analytics updates for an administrator
+    responses:
+      '200':
+        description: The authorized event stream
+        content:
+          text/event-stream:
+            schema: {type: string}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '404': {$ref: '../openapi.yaml#/components/responses/NotFound'}

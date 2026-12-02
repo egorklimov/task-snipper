@@ -1,0 +1,107 @@
+syntax = "proto3";
+
+package mock_youtrack.v1;
+
+service Tracker {
+  rpc ListOrganizations(ListOrganizationsRequest) returns (OrganizationPage);
+  rpc ListUsers(ListUsersRequest) returns (UserPage);
+  rpc GetUser(GetUserRequest) returns (User);
+  rpc ListProjects(ListProjectsRequest) returns (ProjectPage);
+  rpc ListIssues(ListIssuesRequest) returns (IssuePage);
+}
+
+service MockControl {
+  rpc GetConfig(GetConfigRequest) returns (MockSettings);
+  rpc Configure(MockSettings) returns (MockSettings);
+}
+
+message ListOrganizationsRequest {
+  uint32 page_size = 1;
+  string page_token = 2;
+}
+
+message ListUsersRequest {
+  string organization_id = 1;
+  uint32 page_size = 2;
+  string page_token = 3;
+}
+
+message GetUserRequest {
+  string organization_id = 1;
+  string user_id = 2;
+}
+
+message ListProjectsRequest {
+  string organization_id = 1;
+  uint32 page_size = 2;
+  string page_token = 3;
+}
+
+message ListIssuesRequest {
+  string organization_id = 1;
+  string project_id = 2;
+  uint32 page_size = 3;
+  string page_token = 4;
+}
+
+message Organization {
+  string id = 1;
+  string name = 2;
+}
+
+message User {
+  string id = 1;
+  string name = 2;
+  string email = 3;
+}
+
+message Project {
+  string id = 1;
+  string key = 2;
+  string name = 3;
+  repeated string member_ids = 4;
+}
+
+message Issue {
+  string id = 1;
+  string project_id = 2;
+  string number = 3;
+  string title = 4;
+  string description = 5;
+  string state = 6;
+  string created_at = 7;
+  string updated_at = 8;
+  string reporter_user_id = 9;
+  optional string assignee_user_id = 10;
+}
+
+message OrganizationPage {
+  repeated Organization items = 1;
+  string next_page_token = 2;
+}
+
+message UserPage {
+  repeated User items = 1;
+  string next_page_token = 2;
+}
+
+message ProjectPage {
+  repeated Project items = 1;
+  string next_page_token = 2;
+}
+
+message IssuePage {
+  repeated Issue items = 1;
+  string next_page_token = 2;
+}
+
+message GetConfigRequest {}
+
+message MockSettings {
+  optional uint32 requests_per_window = 1;
+  optional uint32 window_ms = 2;
+  optional uint32 latency_ms = 3;
+  optional uint32 fail_next = 4;
+  optional string failure_operation = 5;
+  optional double failure_probability = 6;
+}

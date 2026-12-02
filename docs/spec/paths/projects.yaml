@@ -1,0 +1,116 @@
+/projects:
+  get:
+    tags: [Projects]
+    operationId: listProjects
+    summary: List projects in an organization
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/OrganizationQuery'
+      - $ref: '../openapi.yaml#/components/parameters/PageNumber'
+      - $ref: '../openapi.yaml#/components/parameters/PageSize'
+    responses:
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '200':
+        description: A page of projects
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/ProjectPage'}
+      '422': {description: Invalid query parameters}
+  post:
+    tags: [Projects]
+    operationId: createProject
+    summary: Create a project
+    parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        description: A client-generated UUID. Retrying with the same key and payload returns the original project.
+        schema: {type: string, format: uuid}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ProjectCreate'}
+    responses:
+      '400': {$ref: '../openapi.yaml#/components/responses/MalformedRequest'}
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '201':
+        description: Created project
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/Project'}
+      '404': {description: Organization not found}
+      '409': {description: Idempotency key has already been used with a different payload}
+      '422': {description: Invalid request body or idempotency key}
+
+/projects/{projectId}:
+  parameters:
+    - name: projectId
+      in: path
+      required: true
+      schema: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+  get:
+    tags: [Projects]
+    operationId: getProject
+    summary: Get a project
+    responses:
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '200':
+        description: Project
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/Project'}
+      '404': {$ref: '../openapi.yaml#/components/responses/NotFound'}
+      '422': {description: Invalid project ID}
+  put:
+    tags: [Projects]
+    operationId: replaceProject
+    summary: Replace a project
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ProjectReplace'}
+    responses:
+      '400': {$ref: '../openapi.yaml#/components/responses/MalformedRequest'}
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '200':
+        description: Updated project
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/Project'}
+      '404': {$ref: '../openapi.yaml#/components/responses/NotFound'}
+      '422': {description: Invalid project ID or request body}
+  patch:
+    tags: [Projects]
+    operationId: updateProject
+    summary: Update a project
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/ProjectUpdate'}
+    responses:
+      '400': {$ref: '../openapi.yaml#/components/responses/MalformedRequest'}
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '200':
+        description: Updated project
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/Project'}
+      '404': {$ref: '../openapi.yaml#/components/responses/NotFound'}
+      '422': {description: Invalid project ID or request body}
+  delete:
+    tags: [Projects]
+    operationId: deleteProject
+    summary: Delete a project
+    responses:
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '204': {description: Project deleted}
+      '404': {$ref: '../openapi.yaml#/components/responses/NotFound'}
+      '422': {description: Invalid project ID}

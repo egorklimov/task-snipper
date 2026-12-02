@@ -1,0 +1,127 @@
+/ingestion/sources/{provider}/organizations:
+  parameters:
+    - name: provider
+      in: path
+      required: true
+      schema: {$ref: '../openapi.yaml#/components/schemas/IngestionProvider'}
+  get:
+    tags: [Ingestion]
+    operationId: listIngestionSourceOrganizations
+    summary: List organizations available in a tracker
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/PageSize'
+      - name: pageToken
+        in: query
+        description: The token returned by the previous page for the same provider.
+        schema: {type: string, minLength: 1}
+    responses:
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '200':
+        description: A page of source organizations
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/IngestionSourceOrganizationPage'}
+      '422': {description: Invalid provider or pagination parameters}
+      '503': {description: Source tracker temporarily unavailable}
+
+/ingestion/sources/{provider}/organizations/{sourceOrganizationId}/projects:
+  parameters:
+    - name: provider
+      in: path
+      required: true
+      schema: {$ref: '../openapi.yaml#/components/schemas/IngestionProvider'}
+    - name: sourceOrganizationId
+      in: path
+      required: true
+      schema: {type: string, minLength: 1, maxLength: 200}
+  get:
+    tags: [Ingestion]
+    operationId: listIngestionSourceProjects
+    summary: List projects available in a tracker organization
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/PageSize'
+      - name: pageToken
+        in: query
+        description: The token returned by the previous page for the same source organization.
+        schema: {type: string, minLength: 1}
+    responses:
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '200':
+        description: A page of source projects
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/IngestionSourceProjectPage'}
+      '404': {description: Source organization not found}
+      '422': {description: "Invalid provider, source organization ID, or pagination parameters"}
+      '503': {description: Source tracker temporarily unavailable}
+
+/ingestion/imports:
+  post:
+    tags: [Ingestion]
+    operationId: startIngestionImport
+    summary: Start an organization import
+    parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        description: A client-generated UUID. Reuse it to retry the same import request.
+        schema: {type: string, format: uuid}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/IngestionImportCreate'}
+    responses:
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '202':
+        description: The import was accepted for background processing.
+        headers:
+          Location:
+            required: true
+            description: URI of the import status resource.
+            schema: {type: string, format: uri-reference}
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/IngestionImportAccepted'}
+      '404': {description: The existing destination organization was not found}
+      '409': {description: The idempotency key was already used with different parameters}
+      '422':
+        description: Invalid source, destination, or project mappings
+
+/ingestion/imports/{importId}:
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/IngestionImportId'
+  get:
+    tags: [Ingestion]
+    operationId: getIngestionImport
+    summary: Get the status and destination of an import
+    responses:
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '200':
+        description: Current import status
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/IngestionImport'}
+      '404': {$ref: '../openapi.yaml#/components/responses/NotFound'}
+      '422': {description: Invalid import ID}
+
+/ingestion/imports/{importId}/events:
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/IngestionImportId'
+  get:
+    tags: [Ingestion]
+    operationId: subscribeToImportEvents
+    summary: Stream the progress of a visible import
+    responses:
+      '200':
+        description: The authorized event stream
+        content:
+          text/event-stream:
+            schema: {type: string}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '404': {$ref: '../openapi.yaml#/components/responses/NotFound'}

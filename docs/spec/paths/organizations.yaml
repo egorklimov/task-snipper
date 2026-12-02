@@ -1,0 +1,88 @@
+/organizations:
+  get:
+    tags: [Organizations]
+    operationId: listOrganizations
+    summary: List organizations
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/PageNumber'
+      - $ref: '../openapi.yaml#/components/parameters/PageSize'
+    responses:
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '200':
+        description: A page of organizations
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/OrganizationPage'}
+      '422': {description: Invalid query parameters}
+  post:
+    tags: [Organizations]
+    operationId: createOrganization
+    summary: Create an organization
+    parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        description: A client-generated UUID. Retrying with the same key and title returns the original creation response.
+        schema: {type: string, format: uuid}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrganizationCreate'}
+    responses:
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '400': {description: Malformed request body}
+      '201':
+        description: Created organization
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/Organization'}
+      '409': {description: Idempotency key has already been used with a different title}
+      '422': {description: Invalid request body or idempotency key}
+
+/organizations/{organizationId}:
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/OrganizationId'
+  get:
+    tags: [Organizations]
+    operationId: getOrganization
+    summary: Get an organization
+    responses:
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '200':
+        description: Organization
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/Organization'}
+      '404': {$ref: '../openapi.yaml#/components/responses/NotFound'}
+      '422': {description: Invalid organization ID}
+  patch:
+    tags: [Organizations]
+    operationId: updateOrganization
+    summary: Update an organization
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/OrganizationUpdate'}
+    responses:
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '200':
+        description: Updated organization
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/Organization'}
+      '404': {$ref: '../openapi.yaml#/components/responses/NotFound'}
+  delete:
+    tags: [Organizations]
+    operationId: deleteOrganization
+    summary: Delete an organization and its associated data
+    responses:
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '204': {description: Organization deleted}
+      '404': {$ref: '../openapi.yaml#/components/responses/NotFound'}

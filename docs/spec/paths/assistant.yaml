@@ -1,0 +1,125 @@
+/organizations/{organizationId}/assistant/sessions:
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/OrganizationId'
+  get:
+    tags: [Issue Assistant]
+    operationId: listAssistantSessions
+    summary: List the caller's saved assistant conversations
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/PageNumber'
+      - $ref: '../openapi.yaml#/components/parameters/PageSize'
+    responses:
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '200':
+        description: A page of saved conversations
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/AssistantSessionPage'}
+      '403': {description: The assistant's actor lacks workspace access}
+      '503': {description: The assistant is unavailable}
+
+/organizations/{organizationId}/assistant/sessions/{sessionId}:
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/OrganizationId'
+    - $ref: '../openapi.yaml#/components/parameters/AssistantSessionId'
+  get:
+    tags: [Issue Assistant]
+    operationId: getAssistantSession
+    summary: Read a saved assistant conversation
+    responses:
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '200':
+        description: The saved conversation with its turns and latest draft
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/AssistantSessionDetail'}
+      '403': {description: The assistant's actor lacks workspace access}
+      '404': {description: The session was not found for this actor}
+      '503': {description: The assistant is unavailable}
+
+/organizations/{organizationId}/assistant/chat:
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/OrganizationId'
+  post:
+    tags: [Issue Assistant]
+    operationId: submitAssistantTurn
+    summary: Send a message to the workspace assistant
+    description: >
+      Accepts a turn for background processing. Omit sessionId to start a conversation.
+      Only one active turn is accepted per session.
+    parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        description: A client-generated UUID. Retrying the same request returns the same session and turn.
+        schema: {type: string, format: uuid}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/AssistantChatRequest'}
+    responses:
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '202':
+        description: Turn accepted. Fetch its state or subscribe to its events URL.
+        headers:
+          Location:
+            required: true
+            schema: {type: string, format: uri-reference}
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/AssistantTurnAccepted'}
+      '403': {description: The caller lacks workspace access}
+      '404': {description: The session was not found for this caller}
+      '409': {description: "A turn is in progress, the draft is stale, or the idempotency key was reused with different input"}
+      '422': {description: Invalid message or issue draft}
+      '503': {description: The assistant cannot accept a turn}
+
+/organizations/{organizationId}/assistant/sessions/{sessionId}/turns/{turnId}:
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/OrganizationId'
+    - $ref: '../openapi.yaml#/components/parameters/AssistantSessionId'
+    - $ref: '../openapi.yaml#/components/parameters/AssistantTurnId'
+  get:
+    tags: [Issue Assistant]
+    operationId: getAssistantTurn
+    summary: Read the current answer and progress of an assistant turn
+    responses:
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '200':
+        description: Current turn snapshot
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/AssistantSessionTurn'}
+      '403': {description: The caller lacks workspace access}
+      '404': {description: The session or turn was not found for this caller}
+
+/organizations/{organizationId}/assistant/sessions/{sessionId}/turns/{turnId}/events:
+  parameters:
+    - $ref: '../openapi.yaml#/components/parameters/OrganizationId'
+    - $ref: '../openapi.yaml#/components/parameters/AssistantSessionId'
+    - $ref: '../openapi.yaml#/components/parameters/AssistantTurnId'
+  get:
+    tags: [Issue Assistant]
+    operationId: subscribeToAssistantTurn
+    summary: Stream assistant progress and reply fragments over SSE
+    parameters:
+      - name: after
+        in: query
+        description: >
+          Replay events after this cursor. Last-Event-ID takes precedence when
+          both cursors are present.
+        schema: {$ref: '../openapi.yaml#/components/schemas/AssistantEventCursor'}
+      - name: Last-Event-ID
+        in: header
+        description: The most recent SSE event ID processed by the client.
+        schema: {$ref: '../openapi.yaml#/components/schemas/AssistantEventCursor'}
+    responses:
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '200':
+        description: Assistant turn event stream as specified in AsyncAPI
+        content:
+          text/event-stream:
+            schema: {type: string}
+      '403': {description: The caller lacks workspace access}
+      '404': {description: The session or turn was not found for this caller}

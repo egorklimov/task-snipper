@@ -1,0 +1,49 @@
+/users:
+  post:
+    tags: [Users]
+    operationId: createUser
+    summary: Create a user or service account
+    parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        description: A client-generated UUID. Retrying with the same key and payload returns the original user.
+        schema: {type: string, format: uuid}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/UserCreate'}
+    responses:
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '201':
+        description: Created user
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/User'}
+      '409': {description: Idempotency key has already been used with a different payload}
+
+/users:by-email:
+  get:
+    tags: [Users]
+    operationId: findUserByEmail
+    summary: Find a user by email
+    parameters:
+      - name: organizationId
+        in: query
+        required: true
+        schema: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+      - name: email
+        in: query
+        required: true
+        schema: {type: string, format: email}
+    responses:
+      '403': {$ref: '../openapi.yaml#/components/responses/AccessDenied'}
+      '401': {$ref: '../openapi.yaml#/components/responses/AuthenticationRequired'}
+      '200':
+        description: Matching user
+        content:
+          application/json:
+            schema: {$ref: '../openapi.yaml#/components/schemas/User'}
+      '404': {$ref: '../openapi.yaml#/components/responses/NotFound'}

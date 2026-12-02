@@ -1,0 +1,57 @@
+ProjectPage:
+  type: object
+  required: [items, page, pageSize, hasNext]
+  properties:
+    items:
+      type: array
+      items: {$ref: '../openapi.yaml#/components/schemas/Project'}
+    page: {type: integer, minimum: 1}
+    pageSize: {type: integer, minimum: 1, maximum: 100}
+    hasNext: {type: boolean, description: Whether another page exists.}
+
+Project:
+  type: object
+  required: [id, organizationId, title]
+  properties:
+    id: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+    organizationId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+    title: {type: string}
+    description: {type: string}
+    allowedTags:
+      type: array
+      description: Tags the automatic classifier may apply in this project.
+      items: {type: string, minLength: 1}
+
+ProjectCreate:
+  type: object
+  required: [organizationId, title]
+  properties:
+    organizationId: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+    title: {type: string, pattern: '^[^\u0000]*$'}
+    description: {type: string, pattern: '^[^\u0000]*$'}
+    allowedTags:
+      type: array
+      description: Tags the automatic classifier may apply in this project.
+      items: {type: string, minLength: 1, pattern: '^[^\u0000]*$'}
+
+ProjectReplace:
+  type: object
+  required: [title, description]
+  properties:
+    title: {type: string, pattern: '^[^\u0000]*$'}
+    description: {type: string, pattern: '^[^\u0000]*$'}
+    allowedTags:
+      type: array
+      description: Tags the automatic classifier may apply in this project.
+      items: {type: string, minLength: 1, pattern: '^[^\u0000]*$'}
+
+ProjectUpdate:
+  type: object
+  properties:
+    title: {type: string, pattern: '^[^\u0000]*$'}
+    description: {type: string, pattern: '^[^\u0000]*$'}
+    allowedTags:
+      type: array
+      description: Tags the automatic classifier may apply in this project.
+      items: {type: string, minLength: 1, pattern: '^[^\u0000]*$'}
+  minProperties: 1

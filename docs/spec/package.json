@@ -1,0 +1,13 @@
+{
+  "name": "tasksnipper-api-contract",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "lint": "redocly lint task-snipper",
+    "bundle": "redocly bundle task-snipper --output openapi.bundle.yaml",
+    "check": "pnpm lint && node check-bundle.mjs"
+  },
+  "devDependencies": {
+    "@redocly/cli": "2.86.0"
+  }
+}

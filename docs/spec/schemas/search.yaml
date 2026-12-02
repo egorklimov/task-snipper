@@ -1,0 +1,33 @@
+IssueIndexState:
+  type: string
+  enum: [disabled, empty, indexing, needs_attention, ready]
+  description: >-
+    Disabled when semantic indexing is off. Empty when the enabled organization has no issues.
+    Indexing while any issue is pending. Needs attention when failures remain and no issues are
+    pending. Ready when the enabled organization has issues and all of them are indexed.
+
+IssueIndexStatus:
+  type: object
+  required: [model, state, totalIssues, indexedIssues, pendingIssues, failedIssues]
+  properties:
+    model:
+      type: string
+      description: Embedding model used by semantic search.
+    state:
+      $ref: '../openapi.yaml#/components/schemas/IssueIndexState'
+    totalIssues:
+      type: integer
+      minimum: 0
+      description: All current issues in the requested organization.
+    indexedIssues:
+      type: integer
+      minimum: 0
+      description: Issues with an embedding for their current text revision and the active model.
+    pendingIssues:
+      type: integer
+      minimum: 0
+      description: Issues awaiting indexing, including queued jobs, jobs being retried, and issues awaiting reconciliation.
+    failedIssues:
+      type: integer
+      minimum: 0
+      description: Issues whose job exhausted its retries for the current text revision and model.

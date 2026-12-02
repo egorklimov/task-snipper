@@ -1,0 +1,369 @@
+name: task-snipper
+
+x-tasksnipper-environment: &tasksnipper-environment
+  DATABASE_URL: postgresql+asyncpg://tasksnipper:tasksnipper@db:5432/tasksnipper
+  REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+  ANALYTICS_STATEMENT_TIMEOUT_MS:
+  API_DB_POOL_SIZE:
+  API_DB_MAX_OVERFLOW:
+  API_DB_POOL_TIMEOUT:
+  API_DB_POOL_RECYCLE:
+  API_DB_POOL_PRE_PING:
+  API_DB_APPLICATION_NAME:
+  ANALYTICS_DB_POOL_SIZE:
+  ANALYTICS_DB_MAX_OVERFLOW:
+  ANALYTICS_DB_POOL_TIMEOUT:
+  ANALYTICS_DB_POOL_RECYCLE:
+  ANALYTICS_DB_POOL_PRE_PING:
+  ANALYTICS_DB_APPLICATION_NAME:
+  REDIS_CACHE_MAX_CONNECTIONS:
+  REDIS_CACHE_SOCKET_CONNECT_TIMEOUT:
+  REDIS_CACHE_SOCKET_TIMEOUT:
+  REDIS_CACHE_RETRY_ATTEMPTS:
+  REDIS_BROKER_MAX_CONNECTIONS:
+  REDIS_BROKER_SOCKET_CONNECT_TIMEOUT:
+  REDIS_BROKER_SOCKET_TIMEOUT:
+  REDIS_BROKER_RETRY_ATTEMPTS:
+  REDIS_CACHE_TTL_SECONDS:
+  REDIS_BROKER_NAMESPACE:
+  INGESTION_TEMPORAL_ADDRESS: ${INGESTION_TEMPORAL_ADDRESS:-temporal:7233}
+  INGESTION_TEMPORAL_NAMESPACE:
+  INGESTION_TASK_QUEUE:
+  INGESTION_JIRA_URL: ${INGESTION_JIRA_URL:-http://mock-jira:8080}
+  INGESTION_YOUTRACK_ADDRESS: ${INGESTION_YOUTRACK_ADDRESS:-mock-youtrack:50051}
+  INGESTION_YOUTRACK_FALLBACK_ADDRESS: ${INGESTION_YOUTRACK_FALLBACK_ADDRESS:-mock-youtrack-fallback:50051}
+  INGESTION_YOUTRACK_MAX_ATTEMPTS:
+  INGESTION_YOUTRACK_RETRY_BASE_DELAY:
+  INGESTION_YOUTRACK_RETRY_MAX_DELAY:
+  INGESTION_YOUTRACK_FAILURE_THRESHOLD:
+  INGESTION_YOUTRACK_CIRCUIT_COOLDOWN:
+  INGESTION_ACCOUNT:
+  INGESTION_REQUESTS_PER_SECOND:
+  INGESTION_REQUEST_TIMEOUT:
+  INGESTION_PAGE_SIZE:
+  INGESTION_DB_POOL_SIZE:
+  INGESTION_DB_MAX_OVERFLOW:
+  INGESTION_DB_POOL_TIMEOUT:
+  INGESTION_DB_POOL_RECYCLE:
+  INGESTION_DB_POOL_PRE_PING:
+  INGESTION_DB_APPLICATION_NAME:
+  TAGGING_ENABLED: ${TAGGING_ENABLED:-false}
+  TAGGING_TEMPORAL_ADDRESS: ${TAGGING_TEMPORAL_ADDRESS:-temporal:7233}
+  TAGGING_TEMPORAL_NAMESPACE:
+  TAGGING_TASK_QUEUE:
+  TAGGING_OLLAMA_URL: ${TAGGING_OLLAMA_URL:-http://ollama:11434}
+  TAGGING_MODEL: ${TAGGING_MODEL:-qwen3:1.7b}
+  TAGGING_CONCURRENCY:
+  TAGGING_REQUEST_TIMEOUT:
+  TAGGING_DB_POOL_SIZE:
+  TAGGING_DB_MAX_OVERFLOW:
+  TAGGING_DB_POOL_TIMEOUT:
+  TAGGING_DB_POOL_RECYCLE:
+  TAGGING_DB_POOL_PRE_PING:
+  TAGGING_DB_APPLICATION_NAME:
+  ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-false}
+  ASSISTANT_USER_ID:
+  ASSISTANT_USER_IDS:
+  ASSISTANT_TEMPORAL_ADDRESS: ${ASSISTANT_TEMPORAL_ADDRESS:-temporal:7233}
+  ASSISTANT_TEMPORAL_NAMESPACE:
+  ASSISTANT_TASK_QUEUE:
+  ASSISTANT_OLLAMA_URL: ${ASSISTANT_OLLAMA_URL:-http://ollama:11434}
+  ASSISTANT_CHAT_MODEL: ${ASSISTANT_CHAT_MODEL:-qwen3:1.7b}
+  ASSISTANT_EMBEDDING_MODEL: ${ASSISTANT_EMBEDDING_MODEL:-qwen3-embedding:0.6b}
+  ASSISTANT_REQUEST_TIMEOUT:
+  OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-true}
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://otel-collector:4318}
+  OTEL_EXPORTER_OTLP_PROTOCOL: ${OTEL_EXPORTER_OTLP_PROTOCOL:-http/protobuf}
+  OTEL_EXPORTER_OTLP_HEADERS:
+  OTEL_TRACES_EXPORTER: ${OTEL_TRACES_EXPORTER:-otlp}
+  OTEL_METRICS_EXPORTER: ${OTEL_METRICS_EXPORTER:-otlp}
+  OTEL_LOGS_EXPORTER: ${OTEL_LOGS_EXPORTER:-otlp}
+  OTEL_METRIC_EXPORT_INTERVAL: ${OTEL_METRIC_EXPORT_INTERVAL:-10000}
+  OTEL_SEMCONV_STABILITY_OPT_IN: ${OTEL_SEMCONV_STABILITY_OPT_IN:-http}
+  OTEL_PYTHON_FASTAPI_EXCLUDED_URLS: '${OTEL_PYTHON_FASTAPI_EXCLUDED_URLS:-/openapi[.]json$}'
+
+x-ollama-image: &ollama-image ollama/ollama:0.40.19
+
+x-otel-docker-host: &otel-docker-host
+  - host.docker.internal:host-gateway
+
+services:
+  db:
+    image: tasksnipper-postgres-vector:16-alpine
+    build: ../backend/postgres
+    environment:
+      POSTGRES_DB: tasksnipper
+      POSTGRES_USER: tasksnipper
+      POSTGRES_PASSWORD: tasksnipper
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  otel-collector:
+    profiles: [observability]
+    image: otel/opentelemetry-collector:0.166.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./observability/collector.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "127.0.0.1:${OTEL_COLLECTOR_HTTP_PORT:-4318}:4318"
+      - "127.0.0.1:${OTEL_COLLECTOR_GRPC_PORT:-4317}:4317"
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "always"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    image: flyway/flyway:11.17.2-alpine
+    command: ["-workingDirectory=/flyway/project", "migrate"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      FLYWAY_URL: jdbc:postgresql://db:5432/tasksnipper
+      FLYWAY_USER: tasksnipper
+      FLYWAY_PASSWORD: tasksnipper
+    volumes:
+      - ../backend/flyway.toml:/flyway/project/flyway.toml:ro
+      - ../backend/migrations:/flyway/project/migrations:ro
+
+  api:
+    scale: 2
+    image: ${COMPOSE_PROJECT_NAME}-api
+    build: ../backend
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_started
+    extra_hosts: *otel-docker-host
+    environment:
+      <<: *tasksnipper-environment
+      OTEL_SERVICE_NAME: tasksnipper-api
+      # The Compose UI binds to loopback and uses plain HTTP by default.
+      AUTH_SECURE_COOKIE: ${AUTH_SECURE_COOKIE:-false}
+      AUTH_ORIGIN:
+      RUNTIME_RUN_DISPATCHERS:
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/openapi.json', timeout=2).close()"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  analytics-worker:
+    image: ${COMPOSE_PROJECT_NAME}-api
+    command: ["dramatiq", "tasksnipper_api.features.organizations.analytics.jobs:broker", "--processes", "1", "--threads", "2", "--skip-logging"]
+    depends_on:
+      api:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    extra_hosts: *otel-docker-host
+    environment:
+      <<: *tasksnipper-environment
+      OTEL_SERVICE_NAME: tasksnipper-analytics-worker
+
+  ui:
+    build:
+      context: ../frontend
+      args:
+        VITE_TASKSNIPPER_OTEL_ENABLED: ${TASKSNIPPER_BROWSER_OTEL_ENABLED:-false}
+    environment:
+      TASKSNIPPER_BROWSER_OTEL_ENABLED: ${TASKSNIPPER_BROWSER_OTEL_ENABLED:-false}
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${TASKSNIPPER_PORT:-8080}:80"
+
+  temporal:
+    profiles: [ingestion, tagging, assistant]
+    image: temporalio/temporal:1.9.1
+    command: ["server", "start-dev", "--ip", "0.0.0.0", "--db-filename", "/home/temporal/temporal.db"]
+    volumes:
+      - temporal-data:/home/temporal
+    ports:
+      - "127.0.0.1:${TEMPORAL_GRPC_PORT:-7233}:7233"
+      - "127.0.0.1:${TEMPORAL_UI_PORT:-8233}:8233"
+    healthcheck:
+      test: ["CMD", "temporal", "operator", "cluster", "health", "--address", "127.0.0.1:7233"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  ingestion-worker:
+    profiles: [ingestion]
+    image: ${COMPOSE_PROJECT_NAME}-api
+    command: ["python", "-m", "tasksnipper_api.features.ingestion.worker"]
+    depends_on:
+      api:
+        condition: service_healthy
+      temporal:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mock-jira:
+        condition: service_healthy
+      mock-youtrack:
+        condition: service_started
+      mock-youtrack-fallback:
+        condition: service_started
+    extra_hosts: *otel-docker-host
+    environment:
+      <<: *tasksnipper-environment
+      OTEL_SERVICE_NAME: tasksnipper-ingestion-worker
+
+  ollama:
+    profiles: [tagging, assistant]
+    image: *ollama-image
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+    volumes:
+      - ollama-models:/root/.ollama/models
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  tagging-model:
+    profiles: [tagging]
+    image: *ollama-image
+    entrypoint: ["/bin/sh", "-ec"]
+    command: ['ollama pull "$$TAGGING_MODEL"']
+    restart: "no"
+    environment:
+      OLLAMA_HOST: ollama:11434
+      TAGGING_MODEL: ${TAGGING_MODEL:-qwen3:1.7b}
+    depends_on:
+      ollama:
+        condition: service_healthy
+
+  tagging-worker:
+    profiles: [tagging]
+    image: ${COMPOSE_PROJECT_NAME}-api
+    command: ["python", "-m", "tasksnipper_api.features.issues.tagging.worker"]
+    depends_on:
+      api:
+        condition: service_healthy
+      temporal:
+        condition: service_healthy
+      tagging-model:
+        condition: service_completed_successfully
+    extra_hosts: *otel-docker-host
+    environment:
+      <<: *tasksnipper-environment
+      OTEL_SERVICE_NAME: tasksnipper-tagging-worker
+
+  assistant-models:
+    profiles: [assistant]
+    image: *ollama-image
+    entrypoint: ["/bin/sh", "-ec"]
+    command: ['ollama pull "$$ASSISTANT_CHAT_MODEL" && ollama pull "$$ASSISTANT_EMBEDDING_MODEL"']
+    restart: "no"
+    environment:
+      OLLAMA_HOST: ollama:11434
+      ASSISTANT_CHAT_MODEL: ${ASSISTANT_CHAT_MODEL:-qwen3:1.7b}
+      ASSISTANT_EMBEDDING_MODEL: ${ASSISTANT_EMBEDDING_MODEL:-qwen3-embedding:0.6b}
+    depends_on:
+      ollama:
+        condition: service_healthy
+
+  assistant-checkpoints:
+    profiles: [assistant]
+    image: ${COMPOSE_PROJECT_NAME}-api
+    command: ["python", "-m", "tasksnipper_api.features.issues.assistant.checkpoints"]
+    restart: "no"
+    depends_on:
+      api:
+        condition: service_healthy
+    extra_hosts: *otel-docker-host
+    environment:
+      <<: *tasksnipper-environment
+      OTEL_SERVICE_NAME: tasksnipper-assistant-checkpoints
+
+  embedding-worker:
+    profiles: [assistant]
+    image: ${COMPOSE_PROJECT_NAME}-api
+    command: ["python", "-m", "tasksnipper_api.features.issues.search.worker"]
+    depends_on:
+      api:
+        condition: service_healthy
+      temporal:
+        condition: service_healthy
+      assistant-models:
+        condition: service_completed_successfully
+      assistant-checkpoints:
+        condition: service_completed_successfully
+    extra_hosts: *otel-docker-host
+    environment:
+      <<: *tasksnipper-environment
+      OTEL_SERVICE_NAME: tasksnipper-embedding-worker
+
+  assistant-worker:
+    profiles: [assistant]
+    image: ${COMPOSE_PROJECT_NAME}-api
+    command: ["python", "-m", "tasksnipper_api.features.issues.assistant.worker"]
+    depends_on:
+      api:
+        condition: service_healthy
+      assistant-models:
+        condition: service_completed_successfully
+      assistant-checkpoints:
+        condition: service_completed_successfully
+    extra_hosts: *otel-docker-host
+    environment:
+      <<: *tasksnipper-environment
+      OTEL_SERVICE_NAME: tasksnipper-assistant-worker
+
+  mock-jira:
+    profiles: [tracker-mocks, ingestion]
+    build: ./tracker-mocks
+    command: ["uvicorn", "mock_jira:app", "--host", "0.0.0.0", "--port", "8080"]
+    ports:
+      - "127.0.0.1:${MOCK_JIRA_PORT:-18101}:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/healthz', timeout=1).close()"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  mock-youtrack: &youtrack-mock
+    profiles: [tracker-mocks, ingestion]
+    build: ./tracker-mocks
+    command: ["python", "-m", "mock_youtrack"]
+    environment:
+      YOUTRACK_FAILURE_PROBABILITY: ${MOCK_YOUTRACK_PRIMARY_FAILURE_PROBABILITY:-0.2}
+    ports:
+      - "127.0.0.1:${MOCK_YOUTRACK_PORT:-15051}:50051"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import grpc, mock_youtrack_pb2 as pb, mock_youtrack_pb2_grpc as rpc; rpc.MockControlStub(grpc.insecure_channel('localhost:50051')).GetConfig(pb.GetConfigRequest(), timeout=1)"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  mock-youtrack-fallback:
+    <<: *youtrack-mock
+    environment: {}
+    ports:
+      - "127.0.0.1:${MOCK_YOUTRACK_FALLBACK_PORT:-15052}:50051"
+
+volumes:
+  db-data:
+  redis-data:
+  temporal-data:
+  ollama-models:

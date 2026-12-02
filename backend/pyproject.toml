@@ -1,0 +1,109 @@
+[project]
+name = "tasksnipper-api"
+version = "0.1.0"
+description = "Backend for the TaskSnipper issue tracking kata."
+readme = "README.md"
+requires-python = ">=3.15"
+dependencies = [
+    "fastapi[standard]>=0.165.0",
+    "email-validator>=2.3",
+    "pydantic>=2.14.0",
+    "pydantic-settings>=2.16.3",
+    "sqlalchemy[asyncio]>=2.0.0",
+    "asyncpg>=0.30.0",
+    "typing-extensions>=4.16",
+    "dramatiq[redis]>=2.2,<3",
+    "redis>=8.2,<9",
+    "temporalio>=1.37,<2",
+    "grpcio>=1.85,<2",
+    "httpx>=0.28.1",
+    "mcp>=1.20,<2",
+    "langgraph>=1,<2",
+    "langgraph-checkpoint-postgres>=3,<4",
+    "psycopg[binary,pool]>=3.3,<4",
+    "opentelemetry-distro>=0.66b2",
+    "opentelemetry-exporter-otlp-proto-http>=1.45.2",
+    "opentelemetry-instrumentation-fastapi>=0.66b2",
+    "opentelemetry-instrumentation-system-metrics>=0.66b2",
+    "opentelemetry-instrumentation-logging>=0.66b2",
+    "opentelemetry-exporter-otlp-proto-grpc>=1.45.2",
+    "pwdlib[argon2]>=0.3,<1",
+]
+
+[dependency-groups]
+dev = [
+    "datamodel-code-generator==0.106.0",
+    "pyright>=1.1.400",
+    "pytest>=8.0.0",
+    "ruff>=0.14.0",
+    "testcontainers[postgres]>=4.15,<5",
+    "grpcio-tools>=1.85,<2",
+    "import-linter>=2.17,<3",
+    "schemathesis>=4.34,<5",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py315"
+src = ["src"]
+extend-exclude = ["src/tasksnipper_api/generated", "src/tasksnipper_api/features/ingestion/youtrack/proto"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "C90"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 14
+
+[tool.importlinter]
+root_package = "tasksnipper_api"
+
+[[tool.importlinter.contracts]]
+id = "feature-boundaries"
+name = "Features depend on other features through public modules"
+type = "independence"
+modules = ["tasksnipper_api.features.*"]
+# Remove public API edges from this contract's graph. The cycle contract still checks them.
+ignore_imports = [
+    "tasksnipper_api.features.** -> tasksnipper_api.features.*.models",
+    "tasksnipper_api.features.** -> tasksnipper_api.features.*.service",
+    "tasksnipper_api.features.** -> tasksnipper_api.features.*.authorization",
+]
+unmatched_ignore_imports_alerting = "none"
+
+[[tool.importlinter.contracts]]
+id = "import-cycles"
+name = "Sibling packages and modules are acyclic"
+type = "acyclic_siblings"
+ancestors = ["tasksnipper_api"]
+
+[tool.pyright]
+pythonVersion = "3.15"
+typeCheckingMode = "strict"
+include = ["src"]
+ignore = ["src/tasksnipper_api/generated", "src/tasksnipper_api/features/ingestion/youtrack/proto"]
+venvPath = "."
+venv = ".venv"
+
+[project.scripts]
+tasksnipper-api = "tasksnipper_api.main:run"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.datamodel-codegen]
+input = "../docs/spec/openapi.bundle.yaml"
+input-file-type = "openapi"
+openapi-scopes = ["schemas", "api"]
+output-model-type = "pydantic_v2.BaseModel"
+target-python-version = "3.15"
+formatters = ["builtin"]
+disable-timestamp = true
+output = "src/tasksnipper_api/generated/models.py"
+generate-server = "fastapi"
+server-output = "src/tasksnipper_api/generated/server"
+server-package = "tasksnipper_api.generated.server"
+server-model-package = "tasksnipper_api.generated.models"
+server-handler-mode = "async"
+snake-case-field = true
+field-constraints = true

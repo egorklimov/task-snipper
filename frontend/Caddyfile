@@ -1,0 +1,37 @@
+:80 {
+    @telemetry {
+        method POST
+        path /_telemetry/v1/traces
+        expression `"{$TASKSNIPPER_BROWSER_OTEL_ENABLED:false}" == "true"`
+    }
+    handle @telemetry {
+        request_body {
+            max_size 512KB
+        }
+        rewrite * /v1/traces
+        reverse_proxy otel-collector:4318 {
+            header_up -Cookie
+            header_up -Authorization
+        }
+    }
+
+    handle /_telemetry/* {
+        respond 404
+    }
+
+    @api path /v1 /v1/* /openapi.json /docs /docs/* /redoc
+    handle @api {
+        reverse_proxy {
+            dynamic a api 8000 {
+                refresh 5s
+            }
+            lb_policy round_robin
+        }
+    }
+
+    handle {
+        root * /srv
+        try_files {path} /index.html
+        file_server
+    }
+}
